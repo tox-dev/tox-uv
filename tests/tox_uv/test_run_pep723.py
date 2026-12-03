@@ -193,3 +193,14 @@ def test_pep723_promotion_env_var(
     tox_register_tox_env(register)
     assert register.runner("uv-venv-pep-723") is UvVenvPep723Runner
     assert ("virtualenv-pep-723" in register.env_runners) is (promoted_runner is not None)
+
+
+@pytest.mark.usefixtures("clear_python_preference_env_var")
+def test_pep723_promotion_env_var_invalid(tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("TOX_UV_NO_PEP723", "maybe")
+    files = {"tox.ini": _tox_ini(runner="virtualenv-pep-723"), "check.py": 'print("ok")\n'}
+    result, execute_calls = _run(tox_project, files)
+    result.assert_success()
+    assert "ignoring TOX_UV_NO_PEP723: value 'maybe' cannot be transformed to bool" in result.out
+    venv_cmd = next(i[0][3].cmd for i in execute_calls.call_args_list if i[0][3].run_id == "venv")
+    assert Path(venv_cmd[0]).stem == "uv"

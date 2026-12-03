@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import logging
 import os
 from importlib.metadata import PackageNotFoundError, version
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
 from tox.config.loader.str_convert import StrConvert
 from tox.plugin import impl
@@ -18,6 +19,8 @@ if TYPE_CHECKING:
     from tox.config.cli.parser import ToxParser
     from tox.tox_env.register import ToxEnvRegister
 
+_LOGGER: Final[logging.Logger] = logging.getLogger(__name__)
+
 
 @impl
 def tox_register_tox_env(register: ToxEnvRegister) -> None:
@@ -29,7 +32,13 @@ def tox_register_tox_env(register: ToxEnvRegister) -> None:
     register.add_run_env(UvVenvRunner)
     register.add_run_env(UvVenvLockRunner)
     register.add_run_env(UvVenvPep723Runner)
-    if not StrConvert.to_bool(os.environ.get("TOX_UV_NO_PEP723", "false")):
+    try:
+        pep723_disabled = StrConvert.to_bool(os.environ.get("TOX_UV_NO_PEP723", "false"))
+    except TypeError as exception:
+        # tox warns about a TOX_* flag it cannot read and carries on; raising here would stop every tox command.
+        _LOGGER.warning("ignoring TOX_UV_NO_PEP723: %s", exception)
+        pep723_disabled = False
+    if not pep723_disabled:
         # tox has no public API for a second runner name.
         register._run_envs["virtualenv-pep-723"] = UvVenvPep723Runner  # ruff:ignore[private-member-access]
     register.add_package_env(UvVenvPep517Packager)
