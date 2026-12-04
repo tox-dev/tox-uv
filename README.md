@@ -150,7 +150,8 @@ script = tools/check.py
 ```
 
 With the tox-uv plugin installed, `virtualenv-pep-723` uses uv by default. Set `TOX_UV_NO_PEP723=1` to use tox's
-built-in virtualenv and pip implementation for this runner.
+built-in virtualenv and pip implementation for this runner. A value tox does not read as a boolean, such as `y`, is
+ignored with a warning.
 
 Use `runner = uv-venv-pep-723` to select uv explicitly, even when `TOX_UV_NO_PEP723=1`. Install the plugin in tox's
 environment with either `tox-uv` or `tox-uv-bare` (see [installation options](#installation-options)).
