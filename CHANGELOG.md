@@ -2,6 +2,19 @@
 
 <!-- towncrier release notes start -->
 
+<a name="release-1-37-11"></a>
+
+## 1.37.11 (2026-12-04)
+
+<a name="release-1-37-11-fixed"></a>
+
+### Fixed
+
+- Ignore a `TOX_UV_NO_PEP723` value that is not a boolean, with a warning, as tox does for its own flags; before, a
+  value such as `y` stopped every tox command with a `TypeError` traceback
+  ([#457](https://github.com/tox-dev/tox-uv/pull/457)) by [@vinilpolepalli](https://github.com/vinilpolepalli) and
+  [@gaborbernat](https://github.com/gaborbernat).
+
 <a name="release-1-37-10"></a>
 
 ## 1.37.10 (2026-11-27)
