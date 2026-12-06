@@ -444,6 +444,28 @@ def test_uv_sync_frozen_suppresses_locked(
 
 
 @pytest.mark.usefixtures("clear_python_preference_env_var")
+@pytest.mark.parametrize("value", ["0", "n", "F", "no", "off", "false"])
+def test_uv_sync_false_uv_frozen_keeps_locked(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, value: str
+) -> None:
+    monkeypatch.setenv("UV_FROZEN", value)
+    project = tox_project({
+        "tox.ini": """
+    [testenv]
+    runner = uv-venv-lock-runner
+    no_default_groups = false
+    commands = python hello
+    """
+    })
+    execute_calls = project.patch_execute(lambda request: 0 if request.run_id != "venv" else None)
+    project.run().assert_success()
+
+    uv_sync_cmd = next(i[0][3].cmd for i in execute_calls.call_args_list if i[0][3].run_id == "uv-sync")
+    assert "--locked" in uv_sync_cmd
+    assert "--frozen" not in uv_sync_cmd
+
+
+@pytest.mark.usefixtures("clear_python_preference_env_var")
 def test_uv_sync_dependency_groups(tox_project: ToxProjectCreator) -> None:
     project = tox_project({
         "tox.toml": """
