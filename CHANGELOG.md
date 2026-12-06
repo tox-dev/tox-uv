@@ -2,6 +2,20 @@
 
 <!-- towncrier release notes start -->
 
+<a name="release-1-37-12"></a>
+
+## 1.37.12 (2026-12-06)
+
+<a name="release-1-37-12-fixed"></a>
+
+### Fixed
+
+- Accept `--skip-uv-sync` in `tox -e <env>` (the legacy command) and `tox run-parallel` (`tox p`), not only in `tox run`
+  and `tox exec` ([#459](https://github.com/tox-dev/tox-uv/pull/459)) by
+  [@vinilpolepalli](https://github.com/vinilpolepalli) and [@gaborbernat](https://github.com/gaborbernat).
+- Keep `--locked` for `uv sync` when `UV_FROZEN` is set to `n` or `f`, which uv reads as false
+  ([#458](https://github.com/tox-dev/tox-uv/pull/458)) by [@vinilpolepalli](https://github.com/vinilpolepalli).
+
 <a name="release-1-37-11"></a>
 
 ## 1.37.11 (2026-12-04)
