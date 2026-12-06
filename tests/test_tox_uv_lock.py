@@ -564,14 +564,7 @@ def test_uv_sync_uv_python_preference(
     assert calls == expected
 
 
-@pytest.mark.parametrize(
-    "command",
-    [
-        pytest.param("run", id="run"),
-        pytest.param("run-parallel", id="run-parallel"),
-        pytest.param("legacy", id="legacy"),
-    ],
-)
+@pytest.mark.parametrize("command", ["run", "run-parallel", "legacy"])
 def test_skip_uv_sync(tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, command: str) -> None:
     monkeypatch.delenv("UV_PYTHON_PREFERENCE", raising=False)
     project = tox_project({
