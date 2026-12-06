@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import shlex
 import sys
 from textwrap import dedent
 from typing import TYPE_CHECKING, Final, TypeVar
@@ -39,6 +40,21 @@ def test_uv_install_built_package_in_path_with_hash(
     )
 
     project.run().assert_success()
+
+
+@pytest.mark.parametrize("package", [pytest.param("wheel", id="wheel"), pytest.param("editable-legacy", id="legacy")])
+def test_uv_install_force_dep_package_deps(
+    tox_project: ToxProjectCreator, demo_pkg_setuptools: Path, package: str
+) -> None:
+    setup_cfg = f"{(demo_pkg_setuptools / 'setup.cfg').read_text(encoding='utf-8')}install_requires = tomli>=2.0.1\n"
+    ini = f"[testenv]\npackage = {package}\n[testenv:.pkg]\nuv_seed = true"
+    project = tox_project({"tox.ini": ini, "setup.cfg": setup_cfg}, base=demo_pkg_setuptools)
+
+    result = project.run("--force-dep", "tomli<2", "-e", "py")
+
+    result.assert_success()
+    install = next(line for line in result.out.splitlines() if "install_package_deps> " in line)
+    assert "tomli<2" in shlex.split(install.split("> ", 1)[1])
 
 
 def test_uv_install_external_package_from_relative_glob(

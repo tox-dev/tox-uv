@@ -195,7 +195,7 @@ class UvInstaller(Pip):
             elif isinstance(arg, (WheelPackage, SdistPackage, EditablePackage)):
                 self._add_built_package(arg, groups)
             elif isinstance(arg, EditableLegacyPackage):
-                groups["req"].extend(str(pkg) for pkg in arg.deps)
+                groups["req"].extend(self._apply_force_deps(arg.deps))
                 groups["dev_pkg"].append(str(arg.path))
             elif isinstance(arg, UvPackage):
                 extras_suffix = f"[{','.join(arg.extras)}]" if arg.extras else ""
@@ -218,7 +218,7 @@ class UvInstaller(Pip):
                 if (workspace_root := f".[{extras}]" if extras else ".") not in groups["uv_editable"]:
                     groups["uv_editable"].append(workspace_root)
                 continue
-            groups["req"].append(str(pkg))
+            groups["req"].extend(self._apply_force_deps([pkg]))
         if isinstance(arg, SdistPackage) and arg.config_settings:
             groups["config_setting"].extend(
                 f"--config-setting={key}={value}" for key, value in arg.config_settings.items()
