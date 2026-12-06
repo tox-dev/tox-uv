@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from runpy import run_path
 from tarfile import open as open_tar
+from textwrap import dedent
 from typing import TYPE_CHECKING
 from zipfile import ZipFile
 
@@ -42,6 +43,23 @@ def test_uv_package_artifact(
     tox_project: ToxProjectCreator, package: str, demo_pkg_inline: Path, extra_ini: str
 ) -> None:
     tox_project({"tox.ini": f"[testenv]\npackage={package}{extra_ini}"}, base=demo_pkg_inline).run().assert_success()
+
+
+def test_uv_package_sdist_config_settings(tox_project: ToxProjectCreator, demo_pkg_inline: Path) -> None:
+    backend = (demo_pkg_inline / "build.py").read_text(encoding="utf-8")
+    backend += dedent(
+        """
+        _build_wheel = build_wheel
+
+
+        def build_wheel(wheel_directory, config_settings=None, metadata_directory=None):
+            if (config_settings or {}).get("flavor") != "fast":
+                raise RuntimeError(f"build_wheel got config_settings={config_settings!r}")
+            return _build_wheel(wheel_directory, config_settings, metadata_directory)
+        """
+    )
+    ini = "[testenv]\npackage = sdist\n[testenv:.pkg]\nconfig_settings_build_wheel = flavor = fast"
+    tox_project({"tox.ini": ini, "build.py": backend}, base=demo_pkg_inline).run().assert_success()
 
 
 def test_uv_package_editable_legacy(tox_project: ToxProjectCreator, demo_pkg_setuptools: Path) -> None:
