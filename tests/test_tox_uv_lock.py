@@ -586,7 +586,8 @@ def test_uv_sync_uv_python_preference(
     assert calls == expected
 
 
-def test_skip_uv_sync(tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("command", ["run", "run-parallel", "legacy"])
+def test_skip_uv_sync(tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, command: str) -> None:
     monkeypatch.delenv("UV_PYTHON_PREFERENCE", raising=False)
     project = tox_project({
         "tox.toml": """
@@ -596,7 +597,7 @@ def test_skip_uv_sync(tox_project: ToxProjectCreator, monkeypatch: pytest.Monkey
     """
     })
     execute_calls = project.patch_execute(lambda request: 0 if request.run_id != "venv" else None)
-    project.run("run", "--skip-uv-sync").assert_success()
+    project.run(command, "--skip-uv-sync").assert_success()
 
     calls = [(i[0][0].conf.name, i[0][3].run_id, i[0][3].cmd) for i in execute_calls.call_args_list]
     uv = shutil.which("uv")

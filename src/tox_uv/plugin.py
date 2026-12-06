@@ -51,7 +51,7 @@ def tox_add_option(parser: ToxParser) -> None:
 
     :param parser: tox's command-line parser
     """
-    for key in ("run", "exec"):
+    for key in ("run", "run-parallel", "legacy", "exec"):
         parser.handlers[key][0].add_argument(
             "--skip-uv-sync",
             dest="skip_uv_sync",
