@@ -2,6 +2,19 @@
 
 <!-- towncrier release notes start -->
 
+<a name="release-1-38-0"></a>
+
+## 1.38.0 (2026-12-09)
+
+<a name="release-1-38-0-added"></a>
+
+### Added
+
+- Pass `config_settings_build_wheel` to `uv pip install` when installing a `package = sdist` build, as tox does with
+  pip, so the wheel built from the sdist gets the same build backend settings
+  ([#460](https://github.com/tox-dev/tox-uv/pull/460)) by [@vinilpolepalli](https://github.com/vinilpolepalli) and
+  [@gaborbernat](https://github.com/gaborbernat).
+
 <a name="release-1-37-12"></a>
 
 ## 1.37.12 (2026-12-06)
