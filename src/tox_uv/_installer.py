@@ -220,6 +220,10 @@ class UvInstaller(Pip):
                 groups["uv_editable"].append(".")
                 continue
             groups["req"].append(str(pkg))
+        if isinstance(arg, SdistPackage) and arg.config_settings:
+            groups["config_setting"].extend(
+                f"--config-setting={key}={value}" for key, value in arg.config_settings.items()
+            )
         name, *_ = (parse_sdist_filename if isinstance(arg, SdistPackage) else parse_wheel_filename)(arg.path.name)
         groups["pkg"].append(f"{name}@{arg.path.absolute().as_uri()}")
 
@@ -247,7 +251,7 @@ class UvInstaller(Pip):
             self._execute_installer(install_args + requirements + constraint_args, of_type)
         install_args.append("--no-deps")
         if groups["pkg"]:
-            self._execute_installer(install_args + groups["pkg"], of_type)
+            self._execute_installer(install_args + groups["config_setting"] + groups["pkg"], of_type)
         if groups["dev_pkg"]:
             for entry in groups["dev_pkg"]:
                 install_args.extend(("-e", str(entry)))
