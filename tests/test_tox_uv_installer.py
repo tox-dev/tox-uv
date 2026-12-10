@@ -673,32 +673,37 @@ def test_uv_install_with_constraints_for_deps(tox_project: ToxProjectCreator) ->
         pytest.param("Demo.Foo", "demo-foo", id="source-spelling"),
     ],
 )
-def test_uv_install_workspace_source_any_spelling(
+def test_uv_install_workspace_sources_any_spelling(
     tox_project: ToxProjectCreator, tmp_path: Path, source: str, dependency: str
 ) -> None:
     wheel = tmp_path / "demo_root-0.1.0-py3-none-any.whl"
     with ZipFile(wheel, "w") as zip_file:
-        metadata = f"Metadata-Version: 2.1\nName: demo-root\nVersion: 0.1.0\nRequires-Dist: {dependency}\n"
-        zip_file.writestr("demo_root-0.1.0.dist-info/METADATA", metadata)
+        zip_file.writestr(
+            "demo_root-0.1.0.dist-info/METADATA",
+            f"Metadata-Version: 2.1\nName: demo-root\nVersion: 0.1.0\nRequires-Dist: {dependency}\n"
+            "Requires-Dist: demo-bar\n",
+        )
     project = tox_project({
         "tox.ini": "[testenv]\n",
         "pyproject.toml": dedent(f"""
             [project]
             name = "demo-root"
             version = "0.1.0"
-            dependencies = ["{dependency}"]
+            dependencies = ["{dependency}", "demo-bar"]
 
             [tool.uv]
             sources."{source}" = {{ workspace = true }}
+            sources."demo-bar" = {{ workspace = true }}
         """),
     })
     execute_calls = project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
 
     project.run("r", "--installpkg", str(wheel)).assert_success()
 
-    install_calls = [call[0][3].cmd[2:] for call in execute_calls.call_args_list if "install" in call[0][3].run_id]
-    assert install_calls[0] == ["install", "--reinstall", "-e", "."]
-    assert not any(dependency in cmd for cmd in install_calls)
+    assert [call.args[3].cmd[2:] for call in execute_calls.call_args_list if "install" in call.args[3].run_id] == [
+        ["install", "--reinstall", "-e", "."],
+        ["install", "--reinstall", "--no-deps", f"demo-root@{wheel.as_uri()}"],
+    ]
 
 
 def test_uv_install_wheel_without_pyproject(tox_project: ToxProjectCreator, tmp_path: Path) -> None:

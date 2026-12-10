@@ -95,9 +95,11 @@ some-dep = [
     project.run().assert_success()
 
 
-def test_uv_package_workspace(tox_project: ToxProjectCreator, demo_pkg_workspace: Path) -> None:
+def test_uv_package_workspace_extra(tox_project: ToxProjectCreator, demo_pkg_workspace: Path) -> None:
     ini = """
     [testenv]
+    extras = workspace
+    commands = python -c "import demo_foo"
 
     [testenv:.pkg]
     uv_seed = true

@@ -20,7 +20,8 @@ classifiers = [
 ]
 # typing-extensions is not really used but we include it for testing the
 # branch coverage for deps that are not sourced.
-dependencies = [ "demo-foo", "typing-extensions" ]
+dependencies = [ "typing-extensions" ]
+optional-dependencies.workspace = [ "demo-foo" ]
 
 [tool.uv]
 sources.demo-foo = { workspace = true }
