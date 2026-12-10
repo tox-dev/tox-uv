@@ -1,2 +1,2 @@
-Install every dependency provided by a uv workspace source through the workspace root's editable install, instead of
-resolving the second and later sourced dependencies from the package index.
+Resolve all uv workspace dependencies in a single editable install of the workspace root, with the extras selected by
+the tox environment.
