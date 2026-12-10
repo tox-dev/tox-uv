@@ -701,6 +701,37 @@ def test_uv_install_workspace_source_any_spelling(
     assert not any(dependency in cmd for cmd in install_calls)
 
 
+def test_uv_install_multiple_workspace_sources(tox_project: ToxProjectCreator, tmp_path: Path) -> None:
+    wheel = tmp_path / "demo_root-0.1.0-py3-none-any.whl"
+    with ZipFile(wheel, "w") as zip_file:
+        metadata = (
+            "Metadata-Version: 2.1\nName: demo-root\nVersion: 0.1.0\nRequires-Dist: demo-foo\nRequires-Dist: demo-bar\n"
+        )
+        zip_file.writestr("demo_root-0.1.0.dist-info/METADATA", metadata)
+    project = tox_project({
+        "tox.ini": "[testenv]\n",
+        "pyproject.toml": dedent("""
+            [project]
+            name = "demo-root"
+            version = "0.1.0"
+            dependencies = ["demo-foo", "demo-bar"]
+
+            [tool.uv]
+            sources."demo-foo" = { workspace = true }
+            sources."demo-bar" = { workspace = true }
+        """),
+    })
+    execute_calls = project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+
+    project.run("r", "--installpkg", str(wheel)).assert_success()
+
+    install_calls = [call[0][3].cmd[2:] for call in execute_calls.call_args_list if "install" in call[0][3].run_id]
+    assert install_calls == [
+        ["install", "--reinstall", "-e", "."],
+        ["install", "--reinstall", "--no-deps", f"demo-root@{wheel.as_uri()}"],
+    ]
+
+
 def test_uv_install_wheel_without_pyproject(tox_project: ToxProjectCreator, tmp_path: Path) -> None:
     wheel = tmp_path / "demo_root-0.1.0-py3-none-any.whl"
     with ZipFile(wheel, "w") as zip_file:

@@ -212,12 +212,10 @@ class UvInstaller(Pip):
         self, arg: WheelPackage | SdistPackage | EditablePackage, groups: dict[str, list[str]]
     ) -> None:
         for pkg in arg.deps:
-            if (
-                isinstance(pkg, Requirement)
-                and canonicalize_name(pkg.name) in self._sourced_pkg_names
-                and "." not in groups["uv_editable"]
-            ):
-                groups["uv_editable"].append(".")
+            if isinstance(pkg, Requirement) and canonicalize_name(pkg.name) in self._sourced_pkg_names:
+                # A single editable install of the workspace root provides every sourced dependency.
+                if "." not in groups["uv_editable"]:
+                    groups["uv_editable"].append(".")
                 continue
             groups["req"].append(str(pkg))
         if isinstance(arg, SdistPackage) and arg.config_settings:
