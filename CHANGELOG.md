@@ -2,6 +2,21 @@
 
 <!-- towncrier release notes start -->
 
+<a name="release-1-38-1"></a>
+
+## 1.38.1 (2026-12-11)
+
+<a name="release-1-38-1-fixed"></a>
+
+### Fixed
+
+- Build the project by default when its build files are in a separate `package_root` and tox is 4.67.16 or later
+  ([#465](https://github.com/tox-dev/tox-uv/pull/465)) by [@levox00](https://github.com/levox00) and
+  [@gaborbernat](https://github.com/gaborbernat).
+- Resolve all uv workspace dependencies in a single editable install of the workspace root, with the extras selected by
+  the tox environment ([#464](https://github.com/tox-dev/tox-uv/pull/464)) by [@levox00](https://github.com/levox00) and
+  [@gaborbernat](https://github.com/gaborbernat).
+
 <a name="release-1-38-0"></a>
 
 ## 1.38.0 (2026-12-09)
