@@ -134,6 +134,17 @@ def test_demo_inline_backend_sdist(demo_pkg_inline: Path, tmp_path: Path) -> Non
         assert {"build.py", "pyproject.toml"} <= set(archive.getnames())
 
 
+def test_uv_package_default_from_package_root(tox_project: ToxProjectCreator, demo_pkg_inline: Path) -> None:
+    # the build configuration lives in package_root, so the default package type has to find it there
+    sub = {entry.name: entry.read_text(encoding="utf-8") for entry in demo_pkg_inline.iterdir() if entry.is_file()}
+    project = tox_project({
+        "tox.ini": '[tox]\npackage_root = sub\n[testenv]\ncommands = python -c "import demo_pkg_inline"',
+        "sub": sub,
+    })
+
+    project.run().assert_success()
+
+
 def test_uv_package_no_pyproject(tox_project: ToxProjectCreator, demo_pkg_no_pyproject: Path) -> None:
     # Tests ability to install uv workspace projects.
     ini = """
