@@ -31,15 +31,18 @@ class UvVenvRunner(UvVenv, PythonRun):
     @property
     def default_pkg_type(self) -> str:
         """Skip packaging when the project has no package metadata."""
-        tox_root: Path = self.core["tox_root"]
-        try:
-            package_root: Path = self.core.get("package_root", Path)
-        except KeyError:  # tox before 4.68 registers package_root on the environment instead of the core
-            package_root = tox_root
-        build_files = ("pyproject.toml", "setup.py", "setup.cfg")
-        if not any((root / i).exists() for root in (tox_root, package_root) for i in build_files):
-            return "skip"
-        return super().default_pkg_type
+        tox_root = self.core.get("tox_root", Path)
+        if self._has_build_file(tox_root):
+            return super().default_pkg_type
+        if hasattr(self.core, "package_root_for_discovery"):  # added in tox 4.67.16
+            package_root = self.core.package_root_for_discovery()
+            if package_root is not None and package_root != tox_root and self._has_build_file(package_root):
+                return super().default_pkg_type
+        return "skip"
+
+    @staticmethod
+    def _has_build_file(root: Path) -> bool:
+        return any((root / name).exists() for name in ("pyproject.toml", "setup.py", "setup.cfg"))
 
     @property
     def _package_types(self) -> tuple[str, ...]:

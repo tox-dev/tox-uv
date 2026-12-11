@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 from runpy import run_path
+from shutil import copytree
 from tarfile import open as open_tar
 from textwrap import dedent
 from typing import TYPE_CHECKING
 from zipfile import ZipFile
 
 import pytest
+from tox.config.sets import CoreConfigSet
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -134,15 +136,27 @@ def test_demo_inline_backend_sdist(demo_pkg_inline: Path, tmp_path: Path) -> Non
         assert {"build.py", "pyproject.toml"} <= set(archive.getnames())
 
 
+@pytest.mark.skipif(not hasattr(CoreConfigSet, "package_root_for_discovery"), reason="requires tox 4.67.16")
 def test_uv_package_default_from_package_root(tox_project: ToxProjectCreator, demo_pkg_inline: Path) -> None:
-    # the build configuration lives in package_root, so the default package type has to find it there
-    sub = {entry.name: entry.read_text(encoding="utf-8") for entry in demo_pkg_inline.iterdir() if entry.is_file()}
-    project = tox_project({
-        "tox.ini": '[tox]\npackage_root = sub\n[testenv]\ncommands = python -c "import demo_pkg_inline"',
-        "sub": sub,
-    })
-
+    ini = '[tox]\npackage_root = sub\n[testenv]\ncommands = python -c "import demo_pkg_inline"'
+    project = tox_project({"tox.ini": ini})
+    copytree(demo_pkg_inline, project.path / "sub")
     project.run().assert_success()
+
+
+def test_uv_package_root_depends_on_package_env(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({"tox.ini": "[tox]\npackage_root = {package_env:sub}", "sub": {"setup.py": ""}})
+    result = project.run("c", "-e", "py", "-k", "package")
+    result.assert_success()
+    assert result.env_conf("py")["package"] == "skip"
+
+
+def test_uv_package_root_before_tox_4_67_16(tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delattr(CoreConfigSet, "package_root_for_discovery", raising=False)
+    project = tox_project({"tox.ini": "[tox]\npackage_root = sub", "sub": {"setup.py": ""}})
+    result = project.run("c", "-e", "py", "-k", "package")
+    result.assert_success()
+    assert result.env_conf("py")["package"] == "skip"
 
 
 def test_uv_package_no_pyproject(tox_project: ToxProjectCreator, demo_pkg_no_pyproject: Path) -> None:

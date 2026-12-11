@@ -219,11 +219,16 @@ How to install the source tree package, must be one of:
 
 - `skip` - do not install the project,
 - `wheel` - install the project as a non-editable wheel,
-- `editable` (default) - install the project in editable mode,
+- `sdist` - build a source distribution and install the project from it (`uv-venv-runner` only),
+- `editable` - install the project in editable mode (default for `uv-venv-lock-runner`),
 - `uv` - with `uv-venv-runner` uses uv directly to install the project (bypassing tox's PEP-517 packaging), with
   `uv-venv-lock-runner` behaves like `wheel`,
 - `uv-editable` - with `uv-venv-runner` uses uv directly to install in editable mode (bypassing tox's PEP-517
   packaging), with `uv-venv-lock-runner` behaves like `editable`.
+
+By default, `uv-venv-runner` uses `sdist` when it finds `pyproject.toml`, `setup.py`, or `setup.cfg` in the tox root.
+With tox 4.67.16 or later, it also checks `package_root` when tox can resolve that path before environment setup. It
+skips packaging when neither location contains a build file.
 
 With `uv-venv-runner`, prefer `uv`/`uv-editable` when you need non-standard features of `uv`, such as `tool.uv.sources`.
 With `uv-venv-lock-runner`, `uv sync` already handles installation natively so all modes work through it.
