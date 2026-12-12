@@ -133,7 +133,7 @@ class UvVenvLockRunner(UvVenv, RunToxEnv):
         if self.options.verbosity > 3:  # ruff:ignore[magic-value-comparison] tox -vv
             cmd.append("-v")
         if package in {"wheel", "uv"}:
-            cmd.extend(_no_editable_args(package_root))
+            self._add_non_editable_args(cmd, package_root)
         self._add_group_args(cmd)
         cmd.extend(self.conf["uv_sync_flags"])
         cmd.extend(("-p", self.env_version_spec()))
@@ -146,14 +146,15 @@ class UvVenvLockRunner(UvVenv, RunToxEnv):
         return package_root
 
     def _add_lock_flags(self, cmd: list[str]) -> None:
-        frozen_value = self.environment_variables.get("UV_FROZEN", "").lower()
-        # uv reads UV_FROZEN as a boolish value, so n and f turn it off as well.
-        uv_frozen = frozen_value not in {"", "0", "f", "false", "n", "no", "off"}
+        uv_frozen = self._uv_enabled("UV_FROZEN")
         frozen_in_flags = "--frozen" in self.conf["uv_sync_flags"]
         if self.conf["uv_sync_locked"] and not uv_frozen and not frozen_in_flags:
             cmd.append("--locked")
         if uv_frozen and not frozen_in_flags:
             cmd.append("--frozen")
+
+    def _uv_enabled(self, name: str) -> bool:
+        return self.environment_variables.get(name, "").lower() not in {"", "0", "f", "false", "n", "no", "off"}
 
     @property
     def environment_variables(self) -> dict[str, str]:
@@ -162,27 +163,48 @@ class UvVenvLockRunner(UvVenv, RunToxEnv):
         env["UV_PROJECT_ENVIRONMENT"] = str(self.venv_dir)
         return env
 
+    def _add_non_editable_args(self, cmd: list[str], package_root: Path) -> None:
+        cmd.append("--no-editable")
+        if (project_file := package_root / "pyproject.toml").exists():
+            with project_file.open("rb") as file_handler:
+                pyproject = tomllib.load(file_handler)
+            if (name := pyproject.get("project", {}).get("name")) is not None:
+                cmd.extend(("--reinstall-package", name))
+                return
+            if "project" not in pyproject and "workspace" in pyproject.get("tool", {}).get("uv", {}):
+                self._add_workspace_reinstall(cmd, package_root / "uv.lock")
+                return
+        msg = "Could not detect project name"
+        raise HandledError(msg)
+
+    def _add_workspace_reinstall(self, cmd: list[str], lock_file: Path) -> None:
+        # uv can reuse stale wheels after source edits. Only a fixed lockfile tells us which members to refresh.
+        flags = [*cmd, *self.conf["uv_sync_flags"]]
+        if not {"--reinstall", "--force-reinstall", "--no-reinstall"}.isdisjoint(flags):
+            return
+        if not self._lock_is_fixed(flags):
+            cmd.append("--reinstall")
+        elif lock_file.exists():
+            with lock_file.open("rb") as file_handler:
+                members = tomllib.load(file_handler).get("manifest", {}).get("members", [])
+            for member in members:
+                cmd.extend(("--reinstall-package", member))
+
+    def _lock_is_fixed(self, flags: list[str]) -> bool:
+        locked = self._uv_enabled("UV_LOCKED")
+        frozen = False
+        for flag in flags:
+            if flag in {"--locked", "--no-locked"}:
+                locked = flag == "--locked"
+            elif flag in {"--frozen", "--no-frozen"}:
+                frozen = flag == "--frozen"
+        return locked or frozen
+
     def _add_group_args(self, cmd: list[str]) -> None:
         for group in sorted(self.conf["dependency_groups"]):
             cmd.extend(("--group", group))
         for group in sorted(self.conf["only_groups"]):
             cmd.extend(("--only-group", group))
-
-
-def _no_editable_args(package_root: Path) -> list[str]:
-    project_file = package_root / "pyproject.toml"
-    name = None
-    if project_file.exists():
-        with project_file.open("rb") as file_handler:
-            pyproject = tomllib.load(file_handler)
-        name = pyproject.get("project", {}).get("name")
-        if name is None and "workspace" in pyproject.get("tool", {}).get("uv", {}):
-            # A virtual workspace has no root package to reinstall.
-            return ["--no-editable"]
-    if name is None:
-        msg = "Could not detect project name"
-        raise HandledError(msg)
-    return ["--no-editable", "--reinstall-package", name]
 
 
 __all__ = [
