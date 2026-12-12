@@ -236,6 +236,12 @@ With `uv-venv-lock-runner`, `uv sync` already handles installation natively so a
 With `uv-venv-runner`, `uv` and `uv-editable` install from `package_root` (also named `setupdir`). Set
 `package_root = sub` in `[tox]` when the project's build configuration is in a `sub` directory beside `tox.ini`.
 
+At the root of a [uv workspace](https://docs.astral.sh/uv/concepts/projects/workspaces/) without a `[project]` table,
+use `uv-venv-lock-runner` with `package = wheel` or `package = uv` to install members as wheels. Set
+`uv_sync_flags = --all-packages` in `tox.ini` to include every member. The runner asks `uv` to rebuild the selected
+members listed in `uv.lock` so the next run picks up source edits. If you let `uv sync` update the lockfile with
+`uv_sync_locked = false`, the member list can change, so the runner reinstalls all dependencies.
+
 ### `extras`
 
 A list of string that selects, which extra groups you want to install with `uv sync`. By default, it is empty.
