@@ -335,8 +335,12 @@ default. Changing the setting recreates the environment. See
 
 ## Package installation
 
-We use `uv pip` to install packages into the virtual environment. The behavior of this can be configured via the
-following options:
+tox-uv installs packages with `uv pip`.
+
+In a custom `install_command`, `{opts}` marks where to insert options for `pip_pre` and `uv_resolution`. If you omit
+`{opts}`, tox-uv appends the options. With [placeholder support in tox](https://github.com/tox-dev/tox/pull/4713),
+`--cache-dir {env:CACHE} {opts}` keeps the cache directory even when `CACHE` is `{opts}`. Older versions of tox treat
+the first `{opts}` argument as the placeholder.
 
 ### `uv_resolution`
 

@@ -101,24 +101,21 @@ class UvInstaller(Pip):
         return Command(cmd)
 
     def post_process_install_command(self, cmd: Command) -> Command:
-        install_command = cmd.args
-        pip_pre: bool = self._env.conf["pip_pre"]
-        uv_resolution: str = self._env.conf["uv_resolution"]
-        try:
-            opts_at = install_command.index("{opts}")
-        except ValueError:
-            if pip_pre:
-                install_command.extend(("--prerelease", "allow"))
-            if uv_resolution:
-                install_command.extend(("--resolution", uv_resolution))
-        else:
-            opts: list[str] = []
-            if pip_pre:
-                opts.extend(("--prerelease", "allow"))
-            if uv_resolution:
-                opts.extend(("--resolution", uv_resolution))
-            install_command[opts_at : opts_at + 1] = opts
+        options: list[str] = []
+        if self._env.conf.get("pip_pre", bool):
+            options.extend(("--prerelease", "allow"))
+        if resolution := self._env.conf.get("uv_resolution", str):
+            options.extend(("--resolution", resolution))
+        opts_at = getattr(self, "install_slot", self._legacy_install_slot)(cmd, "{opts}")
+        cmd.args[opts_at : opts_at + 1] = options
         return cmd
+
+    @staticmethod
+    def _legacy_install_slot(command: Command, placeholder: str) -> int:
+        try:
+            return command.args.index(placeholder)
+        except ValueError:
+            return len(command.args)
 
     def install(self, arguments: InstallArguments, section: str, of_type: str) -> None:
         # can happen if the original python was upgraded to a newer version and
