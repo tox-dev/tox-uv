@@ -667,6 +667,14 @@ def test_uv_install_with_constraints_for_deps(tox_project: ToxProjectCreator) ->
 
 
 @pytest.mark.parametrize(
+    "roots",
+    [
+        pytest.param((".", ".", "."), id="tox-root"),
+        pytest.param(("workspace", "workspace", "{workspace}"), id="package-root"),
+        pytest.param((".", "member", "."), id="workspace-at-tox-root"),
+    ],
+)
+@pytest.mark.parametrize(
     ("source", "dependency"),
     [
         pytest.param("demo-foo", "Demo_Foo", id="dependency-spelling"),
@@ -674,8 +682,13 @@ def test_uv_install_with_constraints_for_deps(tox_project: ToxProjectCreator) ->
     ],
 )
 def test_uv_install_workspace_sources_any_spelling(
-    tox_project: ToxProjectCreator, tmp_path: Path, source: str, dependency: str
+    tox_project: ToxProjectCreator,
+    tmp_path: Path,
+    source: str,
+    dependency: str,
+    roots: tuple[str, str, str],
 ) -> None:
+    sources_dir, package_root, editable = roots
     wheel = tmp_path / "demo_root-0.1.0-py3-none-any.whl"
     with ZipFile(wheel, "w") as zip_file:
         zip_file.writestr(
@@ -683,25 +696,30 @@ def test_uv_install_workspace_sources_any_spelling(
             f"Metadata-Version: 2.1\nName: demo-root\nVersion: 0.1.0\nRequires-Dist: {dependency}\n"
             "Requires-Dist: demo-bar\n",
         )
-    project = tox_project({
-        "tox.ini": "[testenv]\n",
-        "pyproject.toml": dedent(f"""
-            [project]
-            name = "demo-root"
-            version = "0.1.0"
-            dependencies = ["{dependency}", "demo-bar"]
+    project = tox_project({"tox.ini": f"[tox]\npackage_root = {package_root}\n[testenv]\n"})
+    pyproject = project.path / sources_dir / "pyproject.toml"
+    pyproject.parent.mkdir(exist_ok=True)
+    pyproject.write_text(
+        dedent(f"""
+        [project]
+        name = "demo-root"
+        version = "0.1.0"
+        dependencies = ["{dependency}", "demo-bar"]
 
-            [tool.uv]
-            sources."{source}" = {{ workspace = true }}
-            sources."demo-bar" = {{ workspace = true }}
-        """),
-    })
+        [tool.uv]
+        sources."{source}" = {{ workspace = true }}
+        sources."demo-bar" = {{ workspace = true }}
+    """),
+        encoding="utf-8",
+    )
+    (project.path / package_root).mkdir(exist_ok=True)
+    editable_root = editable.format(workspace=project.path / sources_dir)
     execute_calls = project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
 
     project.run("r", "--installpkg", str(wheel)).assert_success()
 
     assert [call.args[3].cmd[2:] for call in execute_calls.call_args_list if "install" in call.args[3].run_id] == [
-        ["install", "--reinstall", "-e", "."],
+        ["install", "--reinstall", "-e", editable_root],
         ["install", "--reinstall", "--no-deps", f"demo-root@{wheel.as_uri()}"],
     ]
 
