@@ -192,7 +192,7 @@ class UvInstaller(Pip):
             elif isinstance(arg, (WheelPackage, SdistPackage, EditablePackage)):
                 self._add_built_package(arg, groups)
             elif isinstance(arg, EditableLegacyPackage):
-                groups["req"].extend(str(pkg) for pkg in arg.deps)
+                groups["req"].extend(self._apply_force_deps(arg.deps))
                 groups["dev_pkg"].append(str(arg.path))
             elif isinstance(arg, UvPackage):
                 extras_suffix = f"[{','.join(arg.extras)}]" if arg.extras else ""
@@ -208,13 +208,15 @@ class UvInstaller(Pip):
     def _add_built_package(
         self, arg: WheelPackage | SdistPackage | EditablePackage, groups: dict[str, list[str]]
     ) -> None:
+        requirements: list[Requirement] = []
         for pkg in arg.deps:
             if workspace := self._workspace_sources.get(canonicalize_name(pkg.name)):
                 # One editable install resolves all workspace dependencies.
                 if workspace not in groups["uv_editable"]:
                     groups["uv_editable"].append(workspace)
                 continue
-            groups["req"].append(str(pkg))
+            requirements.append(pkg)
+        groups["req"].extend(self._apply_force_deps(requirements))
         if isinstance(arg, SdistPackage) and arg.config_settings:
             groups["config_setting"].extend(
                 f"--config-setting={key}={value}" for key, value in arg.config_settings.items()

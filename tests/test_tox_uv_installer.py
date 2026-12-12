@@ -43,6 +43,26 @@ def test_uv_install_built_package_in_path_with_hash(
     project.run().assert_success()
 
 
+@pytest.mark.parametrize("package", [pytest.param("wheel", id="wheel"), pytest.param("editable-legacy", id="legacy")])
+def test_uv_install_force_dep_package_deps(
+    tox_project: ToxProjectCreator, demo_pkg_setuptools: Path, package: str
+) -> None:
+    setup_cfg = f"{(demo_pkg_setuptools / 'setup.cfg').read_text(encoding='utf-8')}install_requires = tomli>=2.0.1\n"
+    ini = f"""
+    [testenv]
+    package = {package}
+    commands = python -c "import tomli; print(tomli.__version__)"
+    [testenv:.pkg]
+    uv_seed = true
+    """
+    project = tox_project({"tox.ini": dedent(ini), "setup.cfg": setup_cfg}, base=demo_pkg_setuptools)
+
+    result = project.run("--force-dep", "tomli==1.2.3", "-e", "py")
+
+    result.assert_success()
+    assert "1.2.3" in result.out.splitlines()
+
+
 def test_uv_install_external_package_from_relative_glob(
     tox_project: ToxProjectCreator, demo_pkg_setuptools: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
