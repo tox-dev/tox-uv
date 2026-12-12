@@ -237,6 +237,8 @@ With `uv-venv-runner`, `uv` and `uv-editable` install from `package_root` (also 
 `package_root = sub` in `[tox]` when the project's build configuration is in a `sub` directory beside `tox.ini`. For
 `wheel`, `sdist`, and `editable`, tox-uv checks for workspace dependencies in `pyproject.toml` under `package_root` and
 beside the tox configuration. The build environment can override `package_root`, including a separate `wheel_build_env`.
+If both directories contain project metadata, use [tox 4.67.5 or later](https://github.com/tox-dev/tox/pull/4321) so tox
+reads dependencies from the build environment's package root.
 
 ### `extras`
 

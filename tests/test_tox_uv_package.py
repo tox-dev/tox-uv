@@ -126,10 +126,7 @@ def test_uv_package_workspace_wheel_builder(
     [testenv:.wheel]
     package_root = sub
     """
-    project = tox_project({
-        "tox.ini": dedent(ini),
-        "pyproject.toml": '[project]\nname = "stub"\nversion = "1"\n[project.optional-dependencies]\nworkspace = []',
-    })
+    project = tox_project({"tox.ini": dedent(ini)})
     copytree(demo_pkg_workspace, project.path / "sub")
     project.run().assert_success()
 
