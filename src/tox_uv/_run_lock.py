@@ -174,7 +174,11 @@ def _no_editable_args(package_root: Path) -> list[str]:
     name = None
     if project_file.exists():
         with project_file.open("rb") as file_handler:
-            name = tomllib.load(file_handler).get("project", {}).get("name")
+            pyproject = tomllib.load(file_handler)
+        name = pyproject.get("project", {}).get("name")
+        if name is None and "workspace" in pyproject.get("tool", {}).get("uv", {}):
+            # A virtual workspace has no root package to reinstall.
+            return ["--no-editable"]
     if name is None:
         msg = "Could not detect project name"
         raise HandledError(msg)

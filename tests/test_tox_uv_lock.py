@@ -698,6 +698,29 @@ def test_uv_package_non_editable_no_pyproject(
     project.run("run", "--notest").assert_failed()
 
 
+@pytest.mark.parametrize("package", [pytest.param("wheel", id="wheel"), pytest.param("uv", id="uv")])
+def test_uv_package_non_editable_virtual_workspace(tox_project: ToxProjectCreator, package: str) -> None:
+    project = tox_project({
+        "tox.toml": f"""
+            [env_run_base]
+            runner = "uv-venv-lock-runner"
+            package = "{package}"
+            uv_sync_flags = ["--all-packages"]
+            """,
+        "pyproject.toml": """
+            [tool.uv.workspace]
+            members = ["packages/*"]
+            """,
+    })
+    execute_calls = project.patch_execute(lambda request: 0 if request.run_id != "venv" else None)
+    project.run("run", "--notest").assert_success()
+
+    (sync_cmd,) = [call.args[3].cmd for call in execute_calls.call_args_list if call.args[3].run_id == "uv-sync"]
+    assert "--no-editable" in sync_cmd
+    assert "--all-packages" in sync_cmd
+    assert "--reinstall-package" not in sync_cmd
+
+
 def test_uv_package_uv_editable(tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("UV_PYTHON_PREFERENCE", raising=False)
     project = tox_project({
