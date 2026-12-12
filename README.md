@@ -233,6 +233,11 @@ skips packaging when neither location contains a build file.
 With `uv-venv-runner`, prefer `uv`/`uv-editable` when you need non-standard features of `uv`, such as `tool.uv.sources`.
 With `uv-venv-lock-runner`, `uv sync` already handles installation natively so all modes work through it.
 
+Running `tox --force-dep "tomli==1.2.3"` overrides a requirement such as `tomli>=2` in the project metadata when
+`uv-venv-runner` installs dependencies separately for `wheel`, `sdist`, `editable` or `editable-legacy`. The override
+does not apply to dependencies that `uv` resolves itself, including those installed via `uv`, `uv-editable` or
+`uv sync`.
+
 With `uv-venv-runner`, `uv` and `uv-editable` install from `package_root` (also named `setupdir`). Set
 `package_root = sub` in `[tox]` when the project's build configuration is in a `sub` directory beside `tox.ini`.
 

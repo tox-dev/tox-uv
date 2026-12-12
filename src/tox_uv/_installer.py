@@ -211,6 +211,7 @@ class UvInstaller(Pip):
     def _add_built_package(
         self, arg: WheelPackage | SdistPackage | EditablePackage, groups: dict[str, list[str]]
     ) -> None:
+        requirements: list[Requirement] = []
         for pkg in arg.deps:
             if isinstance(pkg, Requirement) and canonicalize_name(pkg.name) in self._sourced_pkg_names:
                 # A single editable install of the workspace root provides every sourced dependency.
@@ -218,7 +219,8 @@ class UvInstaller(Pip):
                 if (workspace_root := f".[{extras}]" if extras else ".") not in groups["uv_editable"]:
                     groups["uv_editable"].append(workspace_root)
                 continue
-            groups["req"].extend(self._apply_force_deps([pkg]))
+            requirements.append(pkg)
+        groups["req"].extend(self._apply_force_deps(requirements))
         if isinstance(arg, SdistPackage) and arg.config_settings:
             groups["config_setting"].extend(
                 f"--config-setting={key}={value}" for key, value in arg.config_settings.items()
