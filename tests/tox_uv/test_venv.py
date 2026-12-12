@@ -466,6 +466,59 @@ def test_uv_venv_skip_missing_interpreters_pass(tox_project: ToxProjectCreator) 
     project.run("-vv").assert_failed(code=1)
 
 
+@pytest.mark.parametrize(
+    ("core_skip", "env_skip", "cli_args", "expected"),
+    [
+        pytest.param("false", "true", (), (1, "SKIP"), id="env-overrides-core-false"),
+        pytest.param("true", "false", (), (2, "FAIL"), id="env-overrides-core-true"),
+        pytest.param("false", "true", ("--skip-missing-interpreters=false",), (2, "FAIL"), id="cli-overrides-env-true"),
+        pytest.param("true", "false", ("--skip-missing-interpreters=true",), (1, "SKIP"), id="cli-overrides-env-false"),
+    ],
+)
+def test_uv_venv_skip_missing_interpreters_per_env(
+    tox_project: ToxProjectCreator,
+    core_skip: str,
+    env_skip: str,
+    cli_args: tuple[str, ...],
+    expected: tuple[int, str],
+) -> None:
+    expected_code, expected_status = expected
+    project = tox_project({
+        "tox.ini": (
+            f"[tox]\nskip_missing_interpreters={core_skip}\n"
+            f"[testenv]\npackage=skip\nbase_python=1.0\nskip_missing_interpreters={env_skip}\n"
+        )
+    })
+    result = project.run("-vv", *cli_args)
+    result.assert_failed(code=expected_code)
+    assert f"py: {expected_status}" in result.out
+
+
+@pytest.mark.parametrize(
+    ("core_skip", "expected"),
+    [
+        pytest.param("true", (1, "SKIP"), id="core-true"),
+        pytest.param("false", (2, "FAIL"), id="core-false"),
+    ],
+)
+def test_uv_venv_skip_missing_interpreters_without_env_option(
+    tox_project: ToxProjectCreator,
+    mocker: MockerFixture,
+    core_skip: str,
+    expected: tuple[int, str],
+) -> None:
+    # tox before 4.67.5 omitted skip_missing_interpreters from packaging env configs.
+    mocker.patch("tox.tox_env.python.runner.add_skip_missing_interpreters_to_env", autospec=True)
+    expected_code, expected_status = expected
+    project = tox_project({
+        "tox.ini": f"[tox]\nskip_missing_interpreters={core_skip}\n[testenv]\npackage=skip\nbase_python=1.0\n"
+    })
+    result = project.run("-vv")
+    result.assert_failed(code=expected_code)
+    assert "skip_missing_interpreters" not in result.state.envs["py"].conf
+    assert f"py: {expected_status}" in result.out
+
+
 def test_uv_venv_platform_check(tox_project: ToxProjectCreator) -> None:
     tox_project({"tox.ini": f"[testenv]\nplatform={sys.platform}\npackage=skip"}).run("-vv").assert_success()
 

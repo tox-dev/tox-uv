@@ -479,7 +479,12 @@ class UvVenv(Python, ABC):
         cmd.append(str(self.venv_dir))
         outcome = self.execute(cmd, stdin=StdinSource.OFF, run_id="venv", show=None)
 
-        if self.core["skip_missing_interpreters"] and outcome.exit_code in {1, 2}:
+        # tox before 4.67.5 omitted skip_missing_interpreters from packaging env configs.
+        if outcome.exit_code in {1, 2} and (
+            self.conf.get("skip_missing_interpreters", bool)
+            if "skip_missing_interpreters" in self.conf
+            else self.core.get("skip_missing_interpreters", bool)
+        ):
             msg = f"could not find python interpreter with spec(s): {version_spec}"
             raise Skip(msg)
 

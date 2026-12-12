@@ -7,6 +7,8 @@ from typing import TYPE_CHECKING
 import pytest
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from tox.pytest import ToxProjectCreator
 
 
@@ -997,3 +999,58 @@ def test_uv_lock_recreate_reinstall(
     calls = [(i[0][0].conf.name, i[0][3].run_id, i[0][3].cmd) for i in execute_calls.call_args_list]
     uv_sync_call = next(c for c in calls if c[1] == "uv-sync")
     assert uv_sync_call[2].count("--reinstall") == expected_count
+
+
+@pytest.mark.parametrize(
+    ("core_skip", "env_skip", "expected_code", "expected_status"),
+    [
+        pytest.param("false", "true", 1, "SKIP", id="env-overrides-core-false"),
+        pytest.param("true", "false", 2, "FAIL", id="env-overrides-core-true"),
+    ],
+)
+def test_uv_lock_skip_missing_interpreters_per_env(
+    tox_project: ToxProjectCreator,
+    core_skip: str,
+    env_skip: str,
+    expected_code: int,
+    expected_status: str,
+) -> None:
+    project = tox_project({
+        "tox.ini": (
+            f"[tox]\nskip_missing_interpreters = {core_skip}\n"
+            f"[testenv]\nrunner = uv-venv-lock-runner\nbase_python = 1.0\nskip_missing_interpreters = {env_skip}\n"
+        )
+    })
+    result = project.run("-vv")
+    result.assert_failed(code=expected_code)
+    assert f"py: {expected_status}" in result.out
+
+
+@pytest.mark.parametrize(
+    ("env_skip", "expected_message", "expected_status"),
+    [
+        pytest.param("false", "could not find python interpreter matching any of the specs", "FAIL code 1", id="fail"),
+        pytest.param("true", "skipped because could not find python interpreter", "SKIP", id="skip"),
+    ],
+)
+def test_uv_lock_missing_absolute_base_python(
+    tox_project: ToxProjectCreator,
+    tmp_path: Path,
+    env_skip: str,
+    expected_message: str,
+    expected_status: str,
+) -> None:
+    missing = tmp_path / "missing-python"
+    project = tox_project({
+        "tox.ini": (
+            "[testenv]\n"
+            "runner = uv-venv-lock-runner\n"
+            f"base_python = {missing}\n"
+            f"skip_missing_interpreters = {env_skip}\n"
+        )
+    })
+    result = project.run("-vv")
+    result.assert_failed(code=1)
+    assert expected_message in result.out
+    assert f"py: {expected_status}" in result.out
+    assert "internal error" not in result.out
