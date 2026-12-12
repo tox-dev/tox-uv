@@ -234,7 +234,9 @@ With `uv-venv-runner`, prefer `uv`/`uv-editable` when you need non-standard feat
 With `uv-venv-lock-runner`, `uv sync` already handles installation natively so all modes work through it.
 
 With `uv-venv-runner`, `uv` and `uv-editable` install from `package_root` (also named `setupdir`). Set
-`package_root = sub` in `[tox]` when the project's build configuration is in a `sub` directory beside `tox.ini`.
+`package_root = sub` in `[tox]` when the project's build configuration is in a `sub` directory beside `tox.ini`. For
+`wheel`, `sdist`, and `editable`, tox-uv checks for workspace dependencies in `pyproject.toml` under `package_root` and
+beside the tox configuration. The build environment can override `package_root`, including a separate `wheel_build_env`.
 
 ### `extras`
 
