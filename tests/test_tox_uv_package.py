@@ -97,6 +97,40 @@ some-dep = [
     project.run().assert_success()
 
 
+@pytest.mark.parametrize(
+    ("ini", "workspace"),
+    [
+        pytest.param("[tox]\npackage_root = sub\n[testenv]\nextras = workspace", "sub", id="core"),
+        pytest.param("[testenv:.pkg]\npackage_root = sub\n[testenv]\nextras = workspace", "sub", id="package-env"),
+        pytest.param("[tox]\npackage_root = packages/demo_foo\n[testenv]", ".", id="member"),
+    ],
+)
+def test_uv_package_workspace_root(
+    tox_project: ToxProjectCreator, demo_pkg_workspace: Path, ini: str, workspace: str
+) -> None:
+    project = tox_project({"tox.ini": f'{ini}\npackage = wheel\ncommands = python -c "import demo_root, demo_foo"'})
+    copytree(demo_pkg_workspace, project.path / workspace, dirs_exist_ok=True)
+    project.run().assert_success()
+
+
+@pytest.mark.parametrize("package", [pytest.param("wheel", id="wheel"), pytest.param("editable", id="editable")])
+def test_uv_package_workspace_wheel_builder(
+    tox_project: ToxProjectCreator, demo_pkg_workspace: Path, package: str
+) -> None:
+    ini = f"""
+    [testenv]
+    package = {package}
+    wheel_build_env = .wheel
+    extras = workspace
+    commands = python -c "import demo_root, demo_foo"
+    [testenv:.wheel]
+    package_root = sub
+    """
+    project = tox_project({"tox.ini": dedent(ini)})
+    copytree(demo_pkg_workspace, project.path / "sub")
+    project.run().assert_success()
+
+
 def test_uv_package_workspace_extra(tox_project: ToxProjectCreator, demo_pkg_workspace: Path) -> None:
     ini = """
     [testenv]

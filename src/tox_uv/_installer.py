@@ -212,11 +212,10 @@ class UvInstaller(Pip):
         self, arg: WheelPackage | SdistPackage | EditablePackage, groups: dict[str, list[str]]
     ) -> None:
         for pkg in arg.deps:
-            if isinstance(pkg, Requirement) and canonicalize_name(pkg.name) in self._sourced_pkg_names:
-                # A single editable install of the workspace root provides every sourced dependency.
-                extras = ",".join(sorted(self._env.conf.get("extras", set[str])))
-                if (workspace_root := f".[{extras}]" if extras else ".") not in groups["uv_editable"]:
-                    groups["uv_editable"].append(workspace_root)
+            if workspace := self._workspace_sources.get(canonicalize_name(pkg.name)):
+                # One editable install resolves all workspace dependencies.
+                if workspace not in groups["uv_editable"]:
+                    groups["uv_editable"].append(workspace)
                 continue
             groups["req"].append(str(pkg))
         if isinstance(arg, SdistPackage) and arg.config_settings:
@@ -227,19 +226,30 @@ class UvInstaller(Pip):
         groups["pkg"].append(f"{name}@{arg.path.absolute().as_uri()}")
 
     @cached_property
-    def _sourced_pkg_names(self) -> set[str]:
-        pyproject_file = self._env.core.get("config_file_path", Path).parent / "pyproject.toml"
-        if not pyproject_file.exists():
-            return set()
-        with pyproject_file.open("rb") as file_handler:
-            pyproject = tomllib.load(file_handler)
-
-        sources = pyproject.get("tool", {}).get("uv", {}).get("sources", {})
-        return {
-            canonicalize_name(name)
-            for name, source in sources.items()
-            if isinstance(source, dict) and source.get("workspace", False)
-        }
+    def _workspace_sources(self) -> dict[str, str]:
+        tox_root = self._env.core.get("tox_root", Path)
+        package_env = getattr(self._env, "package_env", self._env)
+        wheel_root = getattr(package_env, "wheel_package_root", None)
+        if wheel_root is not None and self._env.conf["package"] in {"wheel", "editable"}:
+            package_root = tox_root / wheel_root(self._env.conf)
+        else:
+            package_root = tox_root / package_env.conf.get("package_root", Path)
+        config_root = self._env.core.get("config_file_path", Path).parent
+        names: set[str] = set()
+        for root in dict.fromkeys((package_root, config_root)):
+            pyproject_file = root / "pyproject.toml"
+            if not pyproject_file.exists():
+                continue
+            with pyproject_file.open("rb") as file_handler:
+                sources = tomllib.load(file_handler).get("tool", {}).get("uv", {}).get("sources", {})
+            names.update(
+                canonicalize_name(name)
+                for name, source in sources.items()
+                if isinstance(source, dict) and source.get("workspace", False)
+            )
+        root_arg = "." if package_root == tox_root else str(package_root)
+        extras = ",".join(sorted(self._env.conf.get("extras", set[str])))
+        return dict.fromkeys(names, f"{root_arg}[{extras}]" if extras else root_arg)
 
     def _install_local_packages(self, groups: dict[str, list[str]], constraint_args: list[str], of_type: str) -> None:
         install_args = ["--reinstall"]

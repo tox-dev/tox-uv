@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from tox.tox_env.python.virtual_env.package.cmd_builder import VenvCmdBuilder
@@ -9,8 +10,6 @@ from ._package_types import UvEditablePackage, UvPackage
 from ._venv import UvVenv
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from tox.config.sets import EnvConfigSet
     from tox.tox_env.package import Package
 
@@ -41,6 +40,16 @@ class UvVenvPep517Packager(Pep517VenvPackager, UvVenv):
         if of_type == UvEditablePackage.KEY:
             return [UvEditablePackage(root, for_env["extras"])]
         return super().perform_packaging(for_env)
+
+    def wheel_package_root(self, for_env: EnvConfigSet) -> Path:
+        """
+        Find the source directory used to build the wheel.
+
+        :param for_env: environment requesting the wheel
+        :returns: package root of the selected wheel builder
+        """
+        # tox omits editable wheel builders from child_pkg_envs.
+        return self._wheel_build_envs[for_env["wheel_build_env"]].conf.get("package_root", Path)
 
 
 class UvVenvCmdBuilder(VenvCmdBuilder, UvVenv):
