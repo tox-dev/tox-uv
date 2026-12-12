@@ -8,8 +8,10 @@ from zipfile import ZipFile
 import pytest
 from packaging.requirements import Requirement
 from tox.config.sets import CoreConfigSet
+from tox.config.types import Command
 from tox.tox_env.errors import Recreate
 from tox.tox_env.package import Package
+from tox.tox_env.python.pip.pip_install import Pip
 from tox.tox_env.python.virtual_env.package.cmd_builder import VenvCmdBuilder
 
 if TYPE_CHECKING:
@@ -130,21 +132,55 @@ def test_uv_install_with_invalid_resolution_strategy(tox_project: ToxProjectCrea
     assert "Invalid value for uv_resolution: 'invalid'." in result.out
 
 
-def test_uv_install_with_resolution_strategy_custom_install_cmd(tox_project: ToxProjectCreator) -> None:
+@pytest.mark.parametrize(
+    ("template", "expected"),
+    [
+        pytest.param("{packages}", ["tomli>=2.0.1", "--resolution", "lowest-direct"], id="append"),
+        pytest.param(
+            "--cache-dir {env:CACHE} {opts} {packages}",
+            ["--cache-dir", "{opts}", "--resolution", "lowest-direct", "tomli>=2.0.1"],
+            marks=pytest.mark.skipif(not hasattr(Pip, "install_slot"), reason="requires tox install placeholders"),
+            id="literal-before-slot",
+        ),
+    ],
+)
+def test_uv_install_with_resolution_strategy_custom_install_cmd(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, template: str, expected: list[str]
+) -> None:
+    monkeypatch.setenv("CACHE", "{opts}")
     project = tox_project({
-        "tox.ini": """
+        "tox.ini": f"""
     [testenv]
     deps = tomli>=2.0.1
     package = skip
     uv_resolution = lowest-direct
-    install_command = uv pip install {packages}
+    install_command = uv pip install {template}
     """
     })
     execute_calls = project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
 
     project.run("-vv").assert_success()
 
-    assert execute_calls.call_args[0][3].cmd[2:] == ["install", "tomli>=2.0.1", "--resolution", "lowest-direct"]
+    assert execute_calls.call_args[0][3].cmd[2:] == ["install", *expected]
+
+
+@pytest.mark.parametrize(
+    ("template", "expected"),
+    [
+        pytest.param("{opts} {packages}", ["--resolution", "lowest", "{packages}"], id="replace"),
+        pytest.param("{packages}", ["{packages}", "--resolution", "lowest"], id="append"),
+    ],
+)
+def test_uv_install_options_before_tox_install_slot(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, template: str, expected: list[str]
+) -> None:
+    monkeypatch.delattr(Pip, "install_slot", raising=False)
+    ini = f"[testenv]\nuv_resolution = lowest\ninstall_command = uv pip install {template}"
+
+    result = tox_project({"tox.ini": ini}).run("c", "-e", "py", "-k", "install_command")
+
+    result.assert_success()
+    assert result.env_conf("py").get("install_command", Command).args == ["uv", "pip", "install", *expected]
 
 
 def test_uv_install_with_resolution_strategy_and_pip_pre(tox_project: ToxProjectCreator) -> None:
