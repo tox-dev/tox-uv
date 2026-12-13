@@ -2,6 +2,34 @@
 
 <!-- towncrier release notes start -->
 
+<a name="release-1-39-0"></a>
+
+## 1.39.0 (2026-12-13)
+
+<a name="release-1-39-0-added"></a>
+
+### Added
+
+- Install members of a virtual uv workspace as wheels with `uv-venv-lock-runner` and `package = wheel` or `package = uv`
+  ([#469](https://github.com/tox-dev/tox-uv/pull/469)) by [@praffulomg](https://github.com/praffulomg) and
+  [@gaborbernat](https://github.com/gaborbernat).
+- Use `tox --force-dep` to override a dependency declared by the package under test when tox installs its dependencies
+  separately with `uv pip install` ([#466](https://github.com/tox-dev/tox-uv/pull/466)) by
+  [@vinilpolepalli](https://github.com/vinilpolepalli) and [@gaborbernat](https://github.com/gaborbernat).
+
+<a name="release-1-39-0-fixed"></a>
+
+### Fixed
+
+- Honor `skip_missing_interpreters` for each environment, including `uv-venv-lock-runner`. Report setup failures when uv
+  can find the requested Python ([#470](https://github.com/tox-dev/tox-uv/pull/470)) by
+  [@cosmoh8sgrass](https://github.com/cosmoh8sgrass) and [@gaborbernat](https://github.com/gaborbernat).
+- Keep a literal `{opts}` argument in `install_command` when tox distinguishes literal values from placeholders
+  ([#467](https://github.com/tox-dev/tox-uv/pull/467)) by [@gaborbernat](https://github.com/gaborbernat).
+- Resolve uv workspace dependencies from `package_root` when the packaged project lives below the tox configuration
+  directory ([#468](https://github.com/tox-dev/tox-uv/pull/468)) by [@praffulomg](https://github.com/praffulomg) and
+  [@gaborbernat](https://github.com/gaborbernat).
+
 <a name="release-1-38-1"></a>
 
 ## 1.38.1 (2026-12-11)
