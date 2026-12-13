@@ -519,6 +519,44 @@ def test_uv_venv_skip_missing_interpreters_without_env_option(
     assert f"py: {expected_status}" in result.out
 
 
+def test_uv_venv_skip_missing_managed_interpreter(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({
+        "tox.ini": """
+            [testenv]
+            package = skip
+            base_python = 3
+            skip_missing_interpreters = true
+            uv_python_preference = only-managed
+            set_env =
+                UV_PYTHON_DOWNLOADS = never
+                UV_PYTHON_INSTALL_DIR = {tox_root}/empty
+        """
+    })
+    result = project.run("-vv")
+    result.assert_failed(code=1)
+    assert "py: SKIP" in result.out
+
+
+def test_uv_venv_seed_failure_is_not_a_missing_interpreter(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({
+        "tox.ini": """
+            [tox]
+            env_list = healthy, seeded
+            [testenv]
+            package = skip
+            [testenv:seeded]
+            skip_missing_interpreters = true
+            uv_seed = true
+            set_env =
+                UV_OFFLINE = true
+                UV_CACHE_DIR = {tox_root}/empty-cache
+        """
+    })
+    result = project.run("-vv")
+    result.assert_failed(code=1)
+    assert "seeded: FAIL code 2" in result.out
+
+
 def test_uv_venv_platform_check(tox_project: ToxProjectCreator) -> None:
     tox_project({"tox.ini": f"[testenv]\nplatform={sys.platform}\npackage=skip"}).run("-vv").assert_success()
 
