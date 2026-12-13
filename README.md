@@ -213,6 +213,8 @@ Note that when using `uv-venv-lock-runner`, _all_ dependencies will come from th
 Therefore, options like `deps` are ignored (and all others
 [enumerated here](https://tox.wiki/en/stable/config.html#python-run) as Python run flags).
 
+Pass tox's `--skip-env-install` to reuse an existing environment without running `uv sync`.
+
 ### `package`
 
 How to install the source tree package, must be one of:
