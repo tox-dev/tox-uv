@@ -9,7 +9,11 @@ from typing import TYPE_CHECKING, Literal, cast
 from tox.execute.request import StdinSource
 from tox.report import HandledError
 from tox.tox_env.python.package import SdistPackage, WheelPackage
-from tox.tox_env.python.runner import add_extras_to_env, add_skip_missing_interpreters_to_core
+from tox.tox_env.python.runner import (
+    add_extras_to_env,
+    add_skip_missing_interpreters_to_core,
+    add_skip_missing_interpreters_to_env,
+)
 from tox.tox_env.runner import RunToxEnv
 
 from ._venv import UvVenv
@@ -91,6 +95,7 @@ class UvVenvLockRunner(UvVenv, RunToxEnv):
             desc="indicates where the pyproject.toml and uv.lock files exist",
         )
         add_skip_missing_interpreters_to_core(self.core, self.options)
+        add_skip_missing_interpreters_to_env(self.conf, self.core, self.options)
 
     def _setup_env(self) -> None:
         super()._setup_env()

@@ -31,6 +31,7 @@ from ._installer import UvInstaller
 if TYPE_CHECKING:
     from tox.config.main import Config
     from tox.execute.api import Execute
+    from tox.execute.request import ExecuteRequest
     from tox.tox_env.api import ToxEnvCreateArgs
     from tox.util.json_types import JsonValue
 
@@ -311,15 +312,17 @@ class UvVenv(Python, ABC):
             raise RuntimeError(msg)
         return result
 
-    def _uv_python_available(self, version_spec: str) -> bool:
+    def _uv_python_available(self, version_spec: str, request: ExecuteRequest | None = None) -> bool:
         # uv venv skips virtualenv interpreters, so the probe must skip them too.
         cmd = [self.uv, "python", "find", "--system", version_spec]
         if self.conf["uv_python_preference"] != "none":
             cmd.extend(["--python-preference", self.conf["uv_python_preference"]])
-        # Runs with os.environ, as set_env may reference {env_site_packages_dir}, which needs the base_python we pick.
+        # Before base_python is chosen, set_env can refer to {env_site_packages_dir} and trigger discovery again.
         try:
             result = subprocess.run(  # ruff:ignore[subprocess-without-shell-equals-true] no shell
                 cmd,
+                cwd=request.cwd if request else None,
+                env=request.env if request else None,
                 capture_output=True,
                 check=False,
                 timeout=30,
@@ -479,9 +482,15 @@ class UvVenv(Python, ABC):
         cmd.append(str(self.venv_dir))
         outcome = self.execute(cmd, stdin=StdinSource.OFF, run_id="venv", show=None)
 
-        if self.core["skip_missing_interpreters"] and outcome.exit_code in {1, 2}:
-            msg = f"could not find python interpreter with spec(s): {version_spec}"
-            raise Skip(msg)
+        if outcome.exit_code in {1, 2}:
+            # tox before 4.67.5 omitted skip_missing_interpreters from packaging env configs.
+            config = self.conf if "skip_missing_interpreters" in self.conf else self.core
+            # uv also uses these exit codes when installing seed packages fails.
+            if config.get("skip_missing_interpreters", bool) and not self._uv_python_available(
+                version_spec, outcome.request
+            ):
+                msg = f"could not find python interpreter with spec(s): {version_spec}"
+                raise Skip(msg)
 
         outcome.assert_success()
         self._created = True
