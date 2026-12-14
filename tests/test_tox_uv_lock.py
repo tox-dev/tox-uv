@@ -626,6 +626,30 @@ def test_skip_uv_sync(tox_project: ToxProjectCreator, monkeypatch: pytest.Monkey
     assert calls == expected
 
 
+@pytest.mark.usefixtures("clear_python_preference_env_var")
+@pytest.mark.parametrize(
+    "args",
+    [
+        pytest.param([], id="sync"),
+        pytest.param(["--installpkg", "demo-1-py3-none-any.whl"], id="installpkg"),
+    ],
+)
+def test_skip_env_install(tox_project: ToxProjectCreator, args: list[str]) -> None:
+    project = tox_project({
+        "tox.toml": """
+    [env_run_base]
+    runner = "uv-venv-lock-runner"
+    commands = [["python", "--version"]]
+    """,
+        "demo-1-py3-none-any.whl": "",
+    })
+    result = project.run("run", "--skip-env-install", *args)
+    result.assert_success()
+
+    assert "Python " in result.out
+    assert "skip installing dependencies and package" in result.out
+
+
 @pytest.mark.parametrize("package", [pytest.param("wheel", id="wheel"), pytest.param("uv", id="uv")])
 @pytest.mark.parametrize(
     ("files", "reinstall"),
