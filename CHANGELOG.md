@@ -2,6 +2,18 @@
 
 <!-- towncrier release notes start -->
 
+<a name="release-1-39-2"></a>
+
+## 1.39.2 (2026-12-14)
+
+<a name="release-1-39-2-fixed"></a>
+
+### Fixed
+
+- Keep `tox config` from creating a virtual environment when it resolves `env_site_packages_dir`. This lets `tox run`
+  set up the environment after a configuration check with tox 4.68.4 or later
+  ([#474](https://github.com/tox-dev/tox-uv/pull/474)) by [@gaborbernat](https://github.com/gaborbernat). (#473)
+
 <a name="release-1-39-1"></a>
 
 ## 1.39.1 (2026-12-14)
