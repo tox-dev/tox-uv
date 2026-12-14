@@ -20,7 +20,14 @@ from tox.config.loader.str_convert import StrConvert
 from tox.execute.local_sub_process import LocalSubProcessExecutor
 from tox.execute.request import StdinSource
 from tox.tox_env.errors import Skip
-from tox.tox_env.python.api import PY_FACTORS_RE, PY_FACTORS_RE_EXPLICIT_VERSION, Python, PythonInfo, VersionInfo
+from tox.tox_env.python.api import (
+    PY_FACTORS_RE,
+    PY_FACTORS_RE_EXPLICIT_VERSION,
+    NoInterpreter,
+    Python,
+    PythonInfo,
+    VersionInfo,
+)
 from virtualenv.app_data import make_app_data
 from virtualenv.discovery.cached_py_info import from_exe
 from virtualenv.discovery.py_info import PythonInfo as VirtualenvPythonInfo
@@ -31,7 +38,6 @@ from ._installer import UvInstaller
 if TYPE_CHECKING:
     from tox.config.main import Config
     from tox.execute.api import Execute
-    from tox.execute.request import ExecuteRequest
     from tox.tox_env.api import ToxEnvCreateArgs
     from tox.util.json_types import JsonValue
 
@@ -63,7 +69,6 @@ class UvVenv(Python, ABC):
     def __init__(self, create_args: ToxEnvCreateArgs) -> None:
         self._executor: Execute | None = None
         self._installer: UvInstaller | None = None
-        self._created = False
         self._displayed_uv_constraint_warning = False
         super().__init__(create_args)
 
@@ -239,7 +244,7 @@ class UvVenv(Python, ABC):
         candidates = [info for base in base_python if (info := self._python_info_for_base(base)) is not None]
         if len(candidates) > 1:
             # With nothing installed locally the first entry wins, so uv can still download a managed interpreter.
-            available = (info for info in candidates if self._uv_python_available(self._version_spec(info)))
+            available = (info for info in candidates if self._find_uv_python(self._version_spec(info)))
             return next(available, candidates[0])
         return candidates[0] if candidates else None
 
@@ -312,7 +317,9 @@ class UvVenv(Python, ABC):
             raise RuntimeError(msg)
         return result
 
-    def _uv_python_available(self, version_spec: str, request: ExecuteRequest | None = None) -> bool:
+    def _find_uv_python(
+        self, version_spec: str, env: dict[str, str] | None = None, cwd: Path | None = None
+    ) -> Path | None:
         # uv venv skips virtualenv interpreters, so the probe must skip them too.
         cmd = [self.uv, "python", "find", "--system", version_spec]
         if self.conf["uv_python_preference"] != "none":
@@ -321,15 +328,15 @@ class UvVenv(Python, ABC):
         try:
             result = subprocess.run(  # ruff:ignore[subprocess-without-shell-equals-true] no shell
                 cmd,
-                cwd=request.cwd if request else None,
-                env=request.env if request else None,
+                cwd=cwd,
+                env=env,
                 capture_output=True,
                 check=False,
                 timeout=30,
             )
         except (subprocess.TimeoutExpired, OSError):
-            return False
-        return result.returncode == 0
+            return None
+        return Path(os.fsdecode(result.stdout).strip()) if result.returncode == 0 else None
 
     def _version_spec(self, base_python: PythonInfo) -> str:
         if executable := base_python.extra.get("executable"):
@@ -407,20 +414,33 @@ class UvVenv(Python, ABC):
         if sys.platform == "win32":  # pragma: win32 cover
             return self.venv_dir / "Lib" / "site-packages"
         python_info = self._py_info
-        implementation = "pypy" if python_info.implementation == "pypy" else "python"
+        version = python_info.version_info
+        implementation = "pypy" if python_info.implementation.lower() == "pypy" else "python"
         return (
             self.venv_dir
             / "lib"
-            / f"{implementation}{python_info.version_dot}{'t' if python_info.free_threaded else ''}"
+            / f"{implementation}{version.major}.{version.minor}{'t' if python_info.free_threaded else ''}"
             / "site-packages"
         )
 
     @cached_property
-    def _py_info(self) -> PythonInfo:  # pragma: win32 no cover
-        if not self._created and not self.env_python().exists():  # called during config, no environment setup
-            self.create_python_env()
+    def _py_info(self) -> PythonInfo | VirtualenvPythonInfo:  # pragma: win32 no cover
         if not self._paths:
-            self._paths = self.prepend_env_var_path()
+            # tox adds the environment to PATH after it has recorded ownership.
+            if self.base_python.version_info.minor:
+                return self.base_python
+            env_python = self.env_python()
+            path = (
+                env_python
+                if env_python.exists()
+                else self._find_uv_python(self.env_version_spec(), self.environment_variables)
+            )
+            if path is None:
+                error = NoInterpreter(self.conf["base_python"])
+                if self._skip_missing_interpreters:
+                    raise Skip(str(error))
+                raise error
+            return self._get_virtualenv_py_info(path)
         with as_file(files("tox_uv") / "_venv_query.py") as filename:
             cmd = [str(self.env_python()), str(filename)]
             outcome = self.execute(cmd, stdin=StdinSource.OFF, run_id="venv-query", show=False)
@@ -461,6 +481,28 @@ class UvVenv(Python, ABC):
             return self.venv_dir / "Scripts"
         return self.venv_dir / "bin"  # pragma: win32 no cover
 
+    def env_version_spec(self) -> str:
+        """
+        Translate tox's interpreter request into a uv version selector.
+
+        :returns: an executable path or uv interpreter selector
+        """
+        return self._version_spec(self.base_python)
+
+    @property
+    def _skip_missing_interpreters(self) -> bool:
+        # tox before 4.67.5 omitted this option from packaging environments.
+        config = self.conf if "skip_missing_interpreters" in self.conf else self.core
+        return config.get("skip_missing_interpreters", bool)
+
+    def prepend_env_var_path(self) -> list[Path]:
+        """
+        Make the environment and uv executables available on PATH.
+
+        :returns: directories to prepend to PATH
+        """
+        return [self.env_bin_dir(), Path(self.uv).parent]
+
     def create_python_env(self) -> None:
         """
         Create the environment with uv venv.
@@ -482,34 +524,16 @@ class UvVenv(Python, ABC):
         cmd.append(str(self.venv_dir))
         outcome = self.execute(cmd, stdin=StdinSource.OFF, run_id="venv", show=None)
 
-        if outcome.exit_code in {1, 2}:
-            # tox before 4.67.5 omitted skip_missing_interpreters from packaging env configs.
-            config = self.conf if "skip_missing_interpreters" in self.conf else self.core
-            # uv also uses these exit codes when installing seed packages fails.
-            if config.get("skip_missing_interpreters", bool) and not self._uv_python_available(
-                version_spec, outcome.request
-            ):
-                msg = f"could not find python interpreter with spec(s): {version_spec}"
-                raise Skip(msg)
+        # uv also uses these exit codes when installing seed packages fails.
+        if (
+            outcome.exit_code in {1, 2}
+            and self._skip_missing_interpreters
+            and self._find_uv_python(version_spec, outcome.request.env, outcome.request.cwd) is None
+        ):
+            msg = f"could not find python interpreter with spec(s): {version_spec}"
+            raise Skip(msg)
 
         outcome.assert_success()
-        self._created = True
-
-    def env_version_spec(self) -> str:
-        """
-        Translate tox's interpreter request into a uv version selector.
-
-        :returns: an executable path or uv interpreter selector
-        """
-        return self._version_spec(self.base_python)
-
-    def prepend_env_var_path(self) -> list[Path]:
-        """
-        Make the environment and uv executables available on PATH.
-
-        :returns: directories to prepend to PATH
-        """
-        return [self.env_bin_dir(), Path(self.uv).parent]
 
 
 __all__ = [
