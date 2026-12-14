@@ -2,6 +2,18 @@
 
 <!-- towncrier release notes start -->
 
+<a name="release-1-39-1"></a>
+
+## 1.39.1 (2026-12-14)
+
+<a name="release-1-39-1-fixed"></a>
+
+### Fixed
+
+- With `--skip-env-install`, `uv-venv-lock-runner` now skips `uv sync` and any package supplied with `--installpkg`
+  ([#471](https://github.com/tox-dev/tox-uv/pull/471)) by [@pacocartones](https://github.com/pacocartones) and
+  [@gaborbernat](https://github.com/gaborbernat).
+
 <a name="release-1-39-0"></a>
 
 ## 1.39.0 (2026-12-13)
