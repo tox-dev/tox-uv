@@ -48,6 +48,10 @@ tox r -e py312 # will use uv
 tox --runner virtualenv r -e py312 # will use virtualenv+pip
 ```
 
+If your `install_command` calls `pip`, remove the override to use the default `uv pip install`. By default, `uv` creates
+environments without `pip`, so `python -m pip` can fail with `No module named pip`. If you need to keep the command, set
+[`uv_seed = true`](#uv_seed) in that tox environment.
+
 ### Require it from the project
 
 To make every contributor's tox use `uv` without asking them to install the plugin, list it in the
