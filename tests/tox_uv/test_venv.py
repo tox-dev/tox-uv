@@ -12,13 +12,13 @@ import subprocess  # ruff:ignore[suspicious-subprocess-import] controlled comman
 import sys
 import sysconfig
 from configparser import ConfigParser
+from textwrap import dedent
 from types import ModuleType
 from typing import TYPE_CHECKING, Any, Final, get_args
 
 import pytest
-import tox.tox_env.errors
 from tox.tox_env.api import ToxEnvCreateArgs
-from tox.tox_env.python.api import PythonInfo, VersionInfo
+from tox.tox_env.python.api import NoInterpreter, PythonInfo, VersionInfo
 from virtualenv.discovery.py_info import PythonInfo as VirtualenvPythonInfo
 
 # This test mirrors the private source module.
@@ -181,34 +181,12 @@ def test_uv_venv_spec_major_only(tox_project: ToxProjectCreator) -> None:
     ],
 )
 def test_uv_venv_spec_pypy(
-    capfd: pytest.CaptureFixture[str],
     tox_project: ToxProjectCreator,
     pypy: str,
     expected_uv_pypy: str,
 ) -> None:
-    # Validate that major and minor versions are correctly applied to implementations.
-    #
-    # This test prevents a regression that occurred when the testenv name was "pypy":
-    # the uv runner was asked to use "pypyNone" as the Python version.
-    #
-    # The test is dependent on what PyPy interpreters are installed on the system;
-    # if any PyPy is available then the "pypy" value will not raise a Skip exception,
-    # and STDOUT will be captured in `result.out`.
-    #
-    # However, it is expected that no system will have PyPy v9.x installed,
-    # so STDOUT must be read from `capfd` after the Skip exception is caught.
-    #
-    # Since it is unknown whether any PyPy interpreter will be installed,
-    # the `else` block's branch coverage is disabled.
-    project = tox_project({"tox.ini": f"[tox]\nenv_list = {pypy}"})
-    try:
-        result = project.run("config", "-vv")
-    except tox.tox_env.errors.Skip:  # pragma: no cover (PyPy might be available on the system)
-        stdout, _ = capfd.readouterr()
-    else:  # pragma: no cover (PyPy might not be available on the system)
-        stdout = result.out
-    assert "pypyNone" not in stdout
-    assert f"-p {expected_uv_pypy} " in stdout
+    result = tox_project({"tox.ini": "[testenv]\npackage=skip"}).run("run", "-vve", pypy)
+    assert f"-p {expected_uv_pypy} " in result.out
 
 
 @pytest.mark.parametrize(
@@ -233,7 +211,7 @@ def test_uv_venv_spec_full_implementation(
     # This prevents a regression to a bug that occurred when PyPy 3.10 was on the PATH
     # and tox was invoked with `tox -e py3.10`:
     # uv was invoked with `-p 3.10` and found PyPy 3.10, not CPython 3.10.
-    result = tox_project({}).run("run", "-vve", f"{implementation}9.99")
+    result = tox_project({"tox.ini": "[testenv]\npackage=skip"}).run("run", "-vve", f"{implementation}9.99")
 
     # Verify that uv was invoked with the full Python implementation and version.
     assert f" -p {expected_implementation}9.99 " in result.out
@@ -675,6 +653,85 @@ def test_uv_env_site_package_dir_conf(tox_project: ToxProjectCreator) -> None:
     result.assert_success()
 
     assert str(_expected_site_package_dir(project.path / ".tox" / "py")) in result.out
+
+
+@pytest.mark.parametrize("base_python", [pytest.param(sys.executable, id="path"), pytest.param("3", id="major")])
+def test_uv_config_before_setup(tox_project: ToxProjectCreator, base_python: str) -> None:
+    project = tox_project({
+        "tox.ini": dedent(f"""\
+            [testenv:a]
+            package = skip
+            base_python = {base_python}
+            commands = python -c "import sysconfig; print(sysconfig.get_path('purelib'))"
+        """)
+    })
+    config = project.run("c", "-e", "a")
+    config.assert_success()
+    assert not (project.path / ".tox" / "a").exists()
+
+    project.run("run", "--notest", "-e", "a").assert_success()
+    result = project.run("run", "--skip-pkg-install", "-e", "a")
+    result.assert_success()
+    parser = ConfigParser()
+    parser.read_string(config.out)
+    assert parser["testenv:a"]["env_site_packages_dir"] in result.out.splitlines()
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="Windows uses a version-independent site-packages directory")
+def test_uv_config_missing_major(tox_project: ToxProjectCreator) -> None:  # pragma: win32 no cover
+    project = tox_project({"tox.ini": "[testenv]\npackage=skip\nbase_python=python9\nskip_missing_interpreters=false"})
+    with pytest.raises(NoInterpreter, match="python9"):
+        project.run("c", "-k", "env_site_packages_dir")
+    assert not (project.path / ".tox" / "py").exists()
+
+
+def test_uv_config_major_set_env(tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch) -> None:
+    project = tox_project({
+        "tox.ini": dedent("""\
+            [testenv]
+            package = skip
+            base_python = 3
+            uv_python_preference = none
+            set_env = UV_PYTHON_PREFERENCE=system
+        """)
+    })
+    monkeypatch.setenv("UV_PYTHON_INSTALL_DIR", str(project.path / "empty"))
+    monkeypatch.setenv("UV_PYTHON_PREFERENCE", "only-managed")
+    config = project.run("c", "-k", "env_site_packages_dir")
+    config.assert_success()
+    assert not (project.path / ".tox" / "py").exists()
+    project.run("--notest").assert_success()
+    parser = ConfigParser()
+    parser.read_string(config.out)
+    assert pathlib.Path(parser["testenv:py"]["env_site_packages_dir"]).is_dir()
+
+
+def test_uv_config_existing_major(tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch) -> None:
+    project = tox_project({"tox.ini": "[testenv]\npackage=skip\nbase_python=3"})
+    project.run("--notest").assert_success()
+    monkeypatch.setenv("UV_PYTHON_INSTALL_DIR", str(project.path / "empty"))
+    monkeypatch.setenv("UV_PYTHON_PREFERENCE", "only-managed")
+    result = project.run("c", "-k", "env_site_packages_dir")
+    result.assert_success()
+    parser = ConfigParser()
+    parser.read_string(result.out)
+    assert pathlib.Path(parser["testenv:py"]["env_site_packages_dir"]).is_dir()
+
+
+def test_uv_skip_missing_major_in_set_env(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({
+        "tox.ini": dedent("""\
+            [testenv]
+            package = skip
+            [testenv:a]
+            base_python = python9
+            skip_missing_interpreters = true
+            set_env = SITE={env_site_packages_dir}
+        """)
+    })
+    result = project.run("run", "-e", "a")
+    result.assert_failed(code=1)
+    assert "a: SKIP" in result.out
 
 
 def test_uv_env_python_not_in_path(tox_project: ToxProjectCreator) -> None:
