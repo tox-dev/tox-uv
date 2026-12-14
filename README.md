@@ -314,7 +314,8 @@ UV_FROZEN=1 tox
 
 Should tox be invoked with the [`--installpkg`](https://tox.wiki/en/stable/cli_interface.html#tox-run---installpkg) flag
 (the argument **must** be either a wheel or source distribution) the sync operation will run with `--no-install-project`
-and `uv pip install` will be used afterward to install the provided package.
+and `uv pip install` will be used afterward to install the provided package. With `--skip-env-install`, tox skips both
+steps. Use `--skip-uv-sync` to skip only the sync and still install the package.
 
 ## Environment creation
 

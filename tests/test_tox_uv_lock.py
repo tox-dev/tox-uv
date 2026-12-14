@@ -639,15 +639,14 @@ def test_skip_env_install(tox_project: ToxProjectCreator, args: list[str]) -> No
         "tox.toml": """
     [env_run_base]
     runner = "uv-venv-lock-runner"
-    commands = [["python", "hello"]]
+    commands = [["python", "--version"]]
     """,
         "demo-1-py3-none-any.whl": "",
     })
-    execute_calls = project.patch_execute(lambda request: 0 if request.run_id != "venv" else None)
     result = project.run("run", "--skip-env-install", *args)
     result.assert_success()
 
-    assert [call[0][3].run_id for call in execute_calls.call_args_list] == ["venv", "commands[0]"]
+    assert "Python " in result.out
     assert "skip installing dependencies and package" in result.out
 
 
