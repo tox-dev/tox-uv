@@ -21,7 +21,9 @@ jobs:
       contents: read
     with:
       tox-install: tox --with .
-      exclude-newer-package: python-sbom=2026-11-08T17:54:00Z
+      exclude-newer-package: |
+        python-sbom=2026-12-14T23:04:06Z
+        python-sbom-backend=2026-12-14T23:46:04Z
       include: |
         [
           {"env": "3.15", "python": "3.15"},
