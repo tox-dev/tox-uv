@@ -244,7 +244,10 @@ class UvInstaller(Pip):
             names.update(
                 canonicalize_name(name)
                 for name, source in sources.items()
-                if isinstance(source, dict) and source.get("workspace", False)
+                if any(
+                    isinstance(entry, dict) and entry.get("workspace", False)
+                    for entry in (source if isinstance(source, list) else [source])
+                )
             )
         root_arg = "." if package_root == tox_root else str(package_root)
         extras = ",".join(sorted(self._env.conf.get("extras", set[str])))

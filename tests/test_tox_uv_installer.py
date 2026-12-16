@@ -762,6 +762,35 @@ def test_uv_install_workspace_sources_any_spelling(
     ]
 
 
+def test_uv_install_workspace_sources_list_form(tox_project: ToxProjectCreator, tmp_path: Path) -> None:
+    wheel = tmp_path / "demo_root-0.1.0-py3-none-any.whl"
+    with ZipFile(wheel, "w") as zip_file:
+        zip_file.writestr(
+            "demo_root-0.1.0.dist-info/METADATA",
+            "Metadata-Version: 2.1\nName: demo-root\nVersion: 0.1.0\nRequires-Dist: demo-foo\n",
+        )
+    project = tox_project({
+        "tox.ini": "[testenv]\n",
+        "pyproject.toml": dedent("""
+            [project]
+            name = "demo-root"
+            version = "0.1.0"
+            dependencies = ["demo-foo"]
+
+            [tool.uv]
+            sources.demo-foo = [{ workspace = true, marker = "python_version >= '3.9'" }]
+        """),
+    })
+    execute_calls = project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+
+    project.run("r", "--installpkg", str(wheel)).assert_success()
+
+    assert [call.args[3].cmd[2:] for call in execute_calls.call_args_list if "install" in call.args[3].run_id] == [
+        ["install", "--reinstall", "-e", "."],
+        ["install", "--reinstall", "--no-deps", f"demo-root@{wheel.as_uri()}"],
+    ]
+
+
 def test_uv_install_wheel_without_pyproject(tox_project: ToxProjectCreator, tmp_path: Path) -> None:
     wheel = tmp_path / "demo_root-0.1.0-py3-none-any.whl"
     with ZipFile(wheel, "w") as zip_file:
