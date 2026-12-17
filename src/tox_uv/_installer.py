@@ -209,6 +209,7 @@ class UvInstaller(Pip):
         self, arg: WheelPackage | SdistPackage | EditablePackage, groups: dict[str, list[str]]
     ) -> None:
         name, *_ = (parse_sdist_filename if isinstance(arg, SdistPackage) else parse_wheel_filename)(arg.path.name)
+        config_settings = arg.config_settings if isinstance(arg, SdistPackage) else None
         requirements: list[Requirement] = []
         for pkg in arg.deps:
             if workspace := self._workspace_sources.get(canonicalize_name(pkg.name)):
@@ -218,13 +219,15 @@ class UvInstaller(Pip):
                     if not isinstance(arg, EditablePackage):
                         # A member can require the root again, even when its backend only builds wheels.
                         targets.append(f"--no-editable-package={name}")
+                        targets.extend(
+                            f"--config-settings-package={name}:{key}={value}"
+                            for key, value in (config_settings or {}).items()
+                        )
                 continue
             requirements.append(pkg)
         groups["req"].extend(self._apply_force_deps(requirements))
-        if isinstance(arg, SdistPackage) and arg.config_settings:
-            groups["config_setting"].extend(
-                f"--config-setting={key}={value}" for key, value in arg.config_settings.items()
-            )
+        if config_settings:
+            groups["config_setting"].extend(f"--config-setting={key}={value}" for key, value in config_settings.items())
         groups["pkg"].append(f"{name}@{arg.path.absolute().as_uri()}")
 
     @cached_property
