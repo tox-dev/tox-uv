@@ -47,9 +47,30 @@ def test_uv_package_artifact(
     tox_project({"tox.ini": f"[testenv]\npackage={package}{extra_ini}"}, base=demo_pkg_inline).run().assert_success()
 
 
-def test_uv_package_sdist_config_settings(tox_project: ToxProjectCreator, demo_pkg_inline: Path) -> None:
+@pytest.mark.parametrize(
+    "workspace",
+    [
+        pytest.param("", id="standalone"),
+        pytest.param(
+            dedent("""
+                [project]
+                name = "demo-pkg-inline"
+                version = "1.0.0"
+                dependencies = ["demo-foo"]
+
+                [tool.uv]
+                workspace.members = ["member"]
+                sources.demo-foo = { workspace = true }
+            """),
+            id="workspace",
+        ),
+    ],
+)
+def test_uv_package_sdist_config_settings(
+    tox_project: ToxProjectCreator, demo_pkg_inline: Path, workspace: str
+) -> None:
     backend = (demo_pkg_inline / "build.py").read_text(encoding="utf-8")
-    backend += dedent(
+    root_backend = backend + dedent(
         """
         _build_wheel = build_wheel
 
@@ -60,8 +81,27 @@ def test_uv_package_sdist_config_settings(tox_project: ToxProjectCreator, demo_p
             return _build_wheel(wheel_directory, config_settings, metadata_directory)
         """
     )
-    ini = "[testenv]\npackage = sdist\n[testenv:.pkg]\nconfig_settings_build_wheel = flavor = fast"
-    tox_project({"tox.ini": ini, "build.py": backend}, base=demo_pkg_inline).run().assert_success()
+    pyproject = (demo_pkg_inline / "pyproject.toml").read_text(encoding="utf-8")
+    tox_project(
+        {
+            "tox.ini": "[testenv]\npackage = sdist\n[testenv:.pkg]\nconfig_settings_build_wheel = flavor = fast",
+            "build.py": root_backend,
+            "pyproject.toml": pyproject + workspace,
+            "member": {
+                "pyproject.toml": f'{pyproject}\n[project]\nname = "demo-foo"\nversion = "1.0.0"\n',
+                "build.py": backend.replace("demo_pkg_inline", "demo_foo").replace("demo-pkg-inline", "demo-foo")
+                + dedent("""
+                    _build_wheel = build_wheel
+
+                    def build_wheel(wheel_directory, config_settings=None, metadata_directory=None):
+                        if config_settings:
+                            raise RuntimeError(f"Unexpected config settings: {config_settings!r}")
+                        return _build_wheel(wheel_directory, config_settings, metadata_directory)
+                """),
+            },
+        },
+        base=demo_pkg_inline,
+    ).run().assert_success()
 
 
 def test_uv_package_editable_legacy(tox_project: ToxProjectCreator, demo_pkg_setuptools: Path) -> None:
@@ -131,16 +171,76 @@ def test_uv_package_workspace_wheel_builder(
     project.run().assert_success()
 
 
-def test_uv_package_workspace_extra(tox_project: ToxProjectCreator, demo_pkg_workspace: Path) -> None:
+@pytest.mark.parametrize(
+    "source",
+    [
+        pytest.param("{ workspace = true }", id="table"),
+        pytest.param("""[{ workspace = true, marker = "python_version >= '3.9'" }]""", id="list"),
+    ],
+)
+def test_uv_package_workspace_extra(tox_project: ToxProjectCreator, demo_pkg_workspace: Path, source: str) -> None:
+    pyproject = (demo_pkg_workspace / "pyproject.toml").read_text(encoding="utf-8")
+    pyproject = pyproject.replace("sources.demo-foo = { workspace = true }", f"sources.demo-foo = {source}")
     ini = """
     [testenv]
     extras = workspace
-    commands = python -c "import demo_foo"
+    commands = python -c "import demo_foo; print(demo_foo.__name__)"
 
     [testenv:.pkg]
     uv_seed = true
     """
-    tox_project({"tox.ini": ini}, base=demo_pkg_workspace).run().assert_success()
+    result = tox_project({"tox.ini": ini, "pyproject.toml": pyproject}, base=demo_pkg_workspace).run()
+    result.assert_success()
+    assert "demo_foo" in result.out.splitlines()
+
+
+@pytest.mark.parametrize(
+    ("marker", "local"),
+    [
+        pytest.param("python_version < '3.11'", False, id="registry"),
+        pytest.param("python_version >= '3.11'", True, id="workspace-cycle"),
+    ],
+)
+def test_uv_package_workspace_wheel_without_editable(
+    tox_project: ToxProjectCreator, demo_pkg_inline: Path, marker: str, *, local: bool
+) -> None:
+    backend = (demo_pkg_inline / "build.py").read_text(encoding="utf-8")
+    pyproject = (demo_pkg_inline / "pyproject.toml").read_text(encoding="utf-8")
+    project = tox_project({
+        "tox.ini": dedent("""
+            [testenv]
+            package = wheel
+            commands = python -c "from importlib.metadata import version; print(version('packaging') == '0')"
+        """),
+        "build.py": f"{backend}\ndel build_editable\n",
+        "pyproject.toml": pyproject
+        + dedent(f"""
+            [project]
+            name = "demo-pkg-inline"
+            version = "1.0.0"
+            dependencies = ["packaging"]
+
+            [tool.uv]
+            workspace.members = ["member"]
+            sources.packaging = [{{ workspace = true, marker = "{marker}" }}]
+            sources.demo-pkg-inline = {{ workspace = true }}
+        """),
+        "member": {
+            "pyproject.toml": dedent("""
+                [build-system]
+                requires = ["uv-build>=0.8.9,<0.9"]
+                build-backend = "uv_build"
+                [project]
+                name = "packaging"
+                version = "0"
+                dependencies = ["demo-pkg-inline"]
+            """),
+            "src": {"packaging": {"__init__.py": ""}},
+        },
+    })
+    result = project.run()
+    result.assert_success()
+    assert str(local) in result.out.splitlines()
 
 
 def test_demo_inline_backend_optional_settings(demo_pkg_inline: Path, tmp_path: Path) -> None:

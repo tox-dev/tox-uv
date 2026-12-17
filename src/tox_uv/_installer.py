@@ -208,20 +208,26 @@ class UvInstaller(Pip):
     def _add_built_package(
         self, arg: WheelPackage | SdistPackage | EditablePackage, groups: dict[str, list[str]]
     ) -> None:
+        name, *_ = (parse_sdist_filename if isinstance(arg, SdistPackage) else parse_wheel_filename)(arg.path.name)
+        config_settings = arg.config_settings if isinstance(arg, SdistPackage) else None
         requirements: list[Requirement] = []
         for pkg in arg.deps:
             if workspace := self._workspace_sources.get(canonicalize_name(pkg.name)):
-                # One editable install resolves all workspace dependencies.
-                if workspace not in groups["uv_editable"]:
-                    groups["uv_editable"].append(workspace)
+                targets = groups["uv_editable" if isinstance(arg, EditablePackage) else "uv"]
+                if workspace not in targets:
+                    targets.append(workspace)
+                    if not isinstance(arg, EditablePackage):
+                        # A member can require the root again, even when its backend only builds wheels.
+                        targets.append(f"--no-editable-package={name}")
+                        targets.extend(
+                            f"--config-settings-package={name}:{key}={value}"
+                            for key, value in (config_settings or {}).items()
+                        )
                 continue
             requirements.append(pkg)
         groups["req"].extend(self._apply_force_deps(requirements))
-        if isinstance(arg, SdistPackage) and arg.config_settings:
-            groups["config_setting"].extend(
-                f"--config-setting={key}={value}" for key, value in arg.config_settings.items()
-            )
-        name, *_ = (parse_sdist_filename if isinstance(arg, SdistPackage) else parse_wheel_filename)(arg.path.name)
+        if config_settings:
+            groups["config_setting"].extend(f"--config-setting={key}={value}" for key, value in config_settings.items())
         groups["pkg"].append(f"{name}@{arg.path.absolute().as_uri()}")
 
     @cached_property
@@ -241,11 +247,10 @@ class UvInstaller(Pip):
                 continue
             with pyproject_file.open("rb") as file_handler:
                 sources = tomllib.load(file_handler).get("tool", {}).get("uv", {}).get("sources", {})
-            names.update(
-                canonicalize_name(name)
-                for name, source in sources.items()
-                if isinstance(source, dict) and source.get("workspace", False)
-            )
+            for name, source in sources.items():
+                entries = source if isinstance(source, list) else [source]
+                if any(isinstance(entry, dict) and entry.get("workspace") for entry in entries):
+                    names.add(canonicalize_name(name))
         root_arg = "." if package_root == tox_root else str(package_root)
         extras = ",".join(sorted(self._env.conf.get("extras", set[str])))
         return dict.fromkeys(names, f"{root_arg}[{extras}]" if extras else root_arg)
