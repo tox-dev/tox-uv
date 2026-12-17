@@ -2,6 +2,18 @@
 
 <!-- towncrier release notes start -->
 
+<a name="release-1-40-0"></a>
+
+## 1.40.0 (2026-12-17)
+
+<a name="release-1-40-0-added"></a>
+
+### Added
+
+- Resolve workspace dependencies in `tool.uv.sources` lists with `uv` so it can apply each source’s environment marker
+  ([#479](https://github.com/tox-dev/tox-uv/pull/479)) by [@baimocn](https://github.com/baimocn) and
+  [@gaborbernat](https://github.com/gaborbernat).
+
 <a name="release-1-39-3"></a>
 
 ## 1.39.3 (2026-12-15)
