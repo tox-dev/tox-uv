@@ -241,14 +241,10 @@ class UvInstaller(Pip):
                 continue
             with pyproject_file.open("rb") as file_handler:
                 sources = tomllib.load(file_handler).get("tool", {}).get("uv", {}).get("sources", {})
-            names.update(
-                canonicalize_name(name)
-                for name, source in sources.items()
-                if any(
-                    isinstance(entry, dict) and entry.get("workspace", False)
-                    for entry in (source if isinstance(source, list) else [source])
-                )
-            )
+            for name, source in sources.items():
+                entries = source if isinstance(source, list) else [source]
+                if any(isinstance(entry, dict) and entry.get("workspace") for entry in entries):
+                    names.add(canonicalize_name(name))
         root_arg = "." if package_root == tox_root else str(package_root)
         extras = ",".join(sorted(self._env.conf.get("extras", set[str])))
         return dict.fromkeys(names, f"{root_arg}[{extras}]" if extras else root_arg)

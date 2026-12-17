@@ -131,16 +131,27 @@ def test_uv_package_workspace_wheel_builder(
     project.run().assert_success()
 
 
-def test_uv_package_workspace_extra(tox_project: ToxProjectCreator, demo_pkg_workspace: Path) -> None:
+@pytest.mark.parametrize(
+    "source",
+    [
+        pytest.param("{ workspace = true }", id="table"),
+        pytest.param("""[{ workspace = true, marker = "python_version >= '3.9'" }]""", id="list"),
+    ],
+)
+def test_uv_package_workspace_extra(tox_project: ToxProjectCreator, demo_pkg_workspace: Path, source: str) -> None:
+    pyproject = (demo_pkg_workspace / "pyproject.toml").read_text(encoding="utf-8")
+    pyproject = pyproject.replace("sources.demo-foo = { workspace = true }", f"sources.demo-foo = {source}")
     ini = """
     [testenv]
     extras = workspace
-    commands = python -c "import demo_foo"
+    commands = python -c "import demo_foo; print(demo_foo.__name__)"
 
     [testenv:.pkg]
     uv_seed = true
     """
-    tox_project({"tox.ini": ini}, base=demo_pkg_workspace).run().assert_success()
+    result = tox_project({"tox.ini": ini, "pyproject.toml": pyproject}, base=demo_pkg_workspace).run()
+    result.assert_success()
+    assert "demo_foo" in result.out.splitlines()
 
 
 def test_demo_inline_backend_optional_settings(demo_pkg_inline: Path, tmp_path: Path) -> None:
