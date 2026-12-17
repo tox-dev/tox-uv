@@ -757,7 +757,7 @@ def test_uv_install_workspace_sources_any_spelling(
     project.run("r", "--installpkg", str(wheel)).assert_success()
 
     assert [call.args[3].cmd[2:] for call in execute_calls.call_args_list if "install" in call.args[3].run_id] == [
-        ["install", "--reinstall", "-e", "."],
+        ["install", "--reinstall", "--no-editable-package=demo-root", "."],
         ["install", "--reinstall", "--no-deps", f"demo-root@{wheel.as_uri()}"],
     ]
 

@@ -154,6 +154,55 @@ def test_uv_package_workspace_extra(tox_project: ToxProjectCreator, demo_pkg_wor
     assert "demo_foo" in result.out.splitlines()
 
 
+@pytest.mark.parametrize(
+    ("marker", "local"),
+    [
+        pytest.param("python_version < '3.11'", False, id="registry"),
+        pytest.param("python_version >= '3.11'", True, id="workspace-cycle"),
+    ],
+)
+def test_uv_package_workspace_wheel_without_editable(
+    tox_project: ToxProjectCreator, demo_pkg_inline: Path, marker: str, *, local: bool
+) -> None:
+    backend = (demo_pkg_inline / "build.py").read_text(encoding="utf-8")
+    pyproject = (demo_pkg_inline / "pyproject.toml").read_text(encoding="utf-8")
+    project = tox_project({
+        "tox.ini": dedent("""
+            [testenv]
+            package = wheel
+            commands = python -c "from importlib.metadata import version; print(version('packaging') == '0')"
+        """),
+        "build.py": f"{backend}\ndel build_editable\n",
+        "pyproject.toml": pyproject
+        + dedent(f"""
+            [project]
+            name = "demo-pkg-inline"
+            version = "1.0.0"
+            dependencies = ["packaging"]
+
+            [tool.uv]
+            workspace.members = ["member"]
+            sources.packaging = [{{ workspace = true, marker = "{marker}" }}]
+            sources.demo-pkg-inline = {{ workspace = true }}
+        """),
+        "member": {
+            "pyproject.toml": dedent("""
+                [build-system]
+                requires = ["uv-build>=0.8.9,<0.9"]
+                build-backend = "uv_build"
+                [project]
+                name = "packaging"
+                version = "0"
+                dependencies = ["demo-pkg-inline"]
+            """),
+            "src": {"packaging": {"__init__.py": ""}},
+        },
+    })
+    result = project.run()
+    result.assert_success()
+    assert str(local) in result.out.splitlines()
+
+
 def test_demo_inline_backend_optional_settings(demo_pkg_inline: Path, tmp_path: Path) -> None:
     with ZipFile(tmp_path / run_path(str(demo_pkg_inline / "build.py"))["build_wheel"](str(tmp_path))) as archive:
         assert "demo_pkg_inline/__init__.py" in archive.namelist()

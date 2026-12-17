@@ -208,12 +208,16 @@ class UvInstaller(Pip):
     def _add_built_package(
         self, arg: WheelPackage | SdistPackage | EditablePackage, groups: dict[str, list[str]]
     ) -> None:
+        name, *_ = (parse_sdist_filename if isinstance(arg, SdistPackage) else parse_wheel_filename)(arg.path.name)
         requirements: list[Requirement] = []
         for pkg in arg.deps:
             if workspace := self._workspace_sources.get(canonicalize_name(pkg.name)):
-                # One editable install resolves all workspace dependencies.
-                if workspace not in groups["uv_editable"]:
-                    groups["uv_editable"].append(workspace)
+                targets = groups["uv_editable" if isinstance(arg, EditablePackage) else "uv"]
+                if workspace not in targets:
+                    targets.append(workspace)
+                    if not isinstance(arg, EditablePackage):
+                        # A member can require the root again, even when its backend only builds wheels.
+                        targets.append(f"--no-editable-package={name}")
                 continue
             requirements.append(pkg)
         groups["req"].extend(self._apply_force_deps(requirements))
@@ -221,7 +225,6 @@ class UvInstaller(Pip):
             groups["config_setting"].extend(
                 f"--config-setting={key}={value}" for key, value in arg.config_settings.items()
             )
-        name, *_ = (parse_sdist_filename if isinstance(arg, SdistPackage) else parse_wheel_filename)(arg.path.name)
         groups["pkg"].append(f"{name}@{arg.path.absolute().as_uri()}")
 
     @cached_property
