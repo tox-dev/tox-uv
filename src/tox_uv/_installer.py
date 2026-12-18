@@ -65,7 +65,7 @@ class UvInstaller(Pip):
         _env: UvVenv
 
     # Match Pip's positional constructor signature.
-    def __init__(self, tox_env: UvVenv, with_list_deps: bool = True) -> None:  # ruff: ignore[boolean-type-hint-positional-argument, boolean-default-value-positional-argument]
+    def __init__(self, tox_env: UvVenv, with_list_deps: bool = True) -> None:  # ruff: ignore[boolean-annotated-positional-parameter, boolean-positional-parameter-default]
         self._with_list_deps = with_list_deps
         super().__init__(tox_env)
 
@@ -95,7 +95,7 @@ class UvInstaller(Pip):
         )
 
     # tox calls this override with both arguments.
-    def default_install_command(self, conf: Config, env_name: str | None) -> Command:  # ruff: ignore[unused-method-argument]
+    def default_install_command(self, conf: Config, env_name: str | None) -> Command:  # ruff: ignore[unused-method-parameter]
         cmd = [self.uv, "pip", "install", "{opts}", "{packages}"]
         if self._env.options.verbosity > 3:  # ruff:ignore[magic-value-comparison] tox -vv
             cmd.append("-v")
