@@ -89,11 +89,21 @@ class UvVenvLockRunner(UvVenv, RunToxEnv):
             default="editable",
             desc="How should the package be installed",
         )
+        tox_root = self.core.get("tox_root", Path)
+        # Before tox 4.67.5 only packaging environments registered the core option.
+        if "package_root" not in self.core:
+            self.core.add_config(
+                keys=["package_root", "setupdir"],
+                of_type=Path,
+                default=tox_root,
+                desc="Directory containing pyproject.toml and uv.lock",
+            )
         self.conf.add_config(
             keys=["package_root", "setupdir"],
             of_type=Path,
-            default=cast("Path", self.core["tox_root"]),
-            desc="indicates where the pyproject.toml and uv.lock files exist",
+            default=lambda _, __: self.core.get("package_root", Path),
+            post_process=tox_root.joinpath,
+            desc="Directory containing pyproject.toml and uv.lock",
         )
         add_skip_missing_interpreters_to_core(self.core, self.options)
         add_skip_missing_interpreters_to_env(self.conf, self.core, self.options)
@@ -121,7 +131,7 @@ class UvVenvLockRunner(UvVenv, RunToxEnv):
             )
 
     def _build_uv_sync_cmd(self, install_pkg: str | None) -> list[str]:
-        package_root = self._resolved_package_root()
+        package_root: Path = self.conf["package_root"]
         cmd = [self.uv, "sync"]
         if package_root != self.core["tox_root"]:
             cmd.extend(("--directory", str(package_root)))
@@ -147,12 +157,6 @@ class UvVenvLockRunner(UvVenv, RunToxEnv):
         cmd.extend(self.conf["uv_sync_flags"])
         cmd.extend(("-p", self.env_version_spec()))
         return cmd
-
-    def _resolved_package_root(self) -> Path:
-        package_root: Path = self.conf["package_root"]
-        if not package_root.is_absolute():
-            package_root = self.core["tox_root"] / package_root
-        return package_root
 
     def _add_lock_flags(self, cmd: list[str]) -> None:
         uv_frozen = self._uv_enabled("UV_FROZEN")

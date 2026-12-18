@@ -217,6 +217,10 @@ Note that when using `uv-venv-lock-runner`, _all_ dependencies will come from th
 Therefore, options like `deps` are ignored (and all others
 [enumerated here](https://tox.wiki/en/stable/config.html#python-run) as Python run flags).
 
+If `pyproject.toml` and `uv.lock` live in a subdirectory, set `package_root = sub` (or `setupdir = sub`) in `[tox]`. The
+lock runner runs `uv sync` in that directory. Relative paths start at `tox_root`. Set `package_root = .` in an
+environment to use the lock file at the root instead.
+
 Pass tox's `--skip-env-install` to reuse an existing environment without running `uv sync`.
 
 ### `package`
