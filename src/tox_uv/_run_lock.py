@@ -89,12 +89,21 @@ class UvVenvLockRunner(UvVenv, RunToxEnv):
             default="editable",
             desc="How should the package be installed",
         )
+        tox_root = self.core.get("tox_root", Path)
+        # Before tox 4.67.5 only packaging environments registered the core option.
+        if "package_root" not in self.core:
+            self.core.add_config(
+                keys=["package_root", "setupdir"],
+                of_type=Path,
+                default=tox_root,
+                desc="Directory containing pyproject.toml and uv.lock",
+            )
         self.conf.add_config(
             keys=["package_root", "setupdir"],
             of_type=Path,
             default=lambda _, __: self.core.get("package_root", Path),
-            post_process=self._relative_to_tox_root,
-            desc="indicates where the pyproject.toml and uv.lock files exist",
+            post_process=tox_root.joinpath,
+            desc="Directory containing pyproject.toml and uv.lock",
         )
         add_skip_missing_interpreters_to_core(self.core, self.options)
         add_skip_missing_interpreters_to_env(self.conf, self.core, self.options)

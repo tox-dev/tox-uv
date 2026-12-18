@@ -5,10 +5,12 @@ import sys
 from typing import TYPE_CHECKING
 
 import pytest
+from tox.config.sets import CoreConfigSet
 
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from pytest_mock import MockerFixture
     from tox.pytest import ToxProjectCreator
 
 
@@ -74,7 +76,6 @@ package_root = src
 [testenv]
 runner = uv-venv-lock-runner
 [testenv:override]
-runner = uv-venv-lock-runner
 package_root = .
 """,
     })
@@ -87,6 +88,20 @@ package_root = .
     }
     assert sync_cmds["py"][:4] == [shutil.which("uv"), "sync", "--directory", str(project.path / "src")]
     assert "--directory" not in sync_cmds["override"]
+
+
+def test_uv_lock_setupdir_before_tox_4_67_5(tox_project: ToxProjectCreator, mocker: MockerFixture) -> None:
+    contains = CoreConfigSet.__contains__
+    mocker.patch.object(
+        CoreConfigSet,
+        "__contains__",
+        autospec=True,
+        side_effect=lambda core, key: key != "package_root" and contains(core, key),
+    )
+    project = tox_project({"tox.ini": "[tox]\nsetupdir = sub\n[testenv]\nrunner = uv-venv-lock-runner"})
+    result = project.run("c", "-e", "py", "-k", "package_root")
+    result.assert_success()
+    assert result.env_conf("py")["package_root"] == project.path / "sub"
 
 
 @pytest.mark.usefixtures("clear_python_preference_env_var")

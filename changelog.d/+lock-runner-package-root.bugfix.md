@@ -1,2 +1,1 @@
-Inherit `[tox] package_root` (and `setupdir`) as the default `package_root` in `uv-venv-lock-runner` and resolve
-relative paths against `tox_root`.
+Use the `package_root` or `setupdir` from `[tox]` for `uv sync` unless the environment sets its own path.
