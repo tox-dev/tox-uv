@@ -66,6 +66,30 @@ package_root = src
 
 
 @pytest.mark.usefixtures("clear_python_preference_env_var")
+def test_uv_lock_inherits_core_package_root(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({
+        "tox.ini": """\
+[tox]
+package_root = src
+[testenv]
+runner = uv-venv-lock-runner
+[testenv:override]
+runner = uv-venv-lock-runner
+package_root = .
+""",
+    })
+    (project.path / "src").mkdir()
+    execute_calls = project.patch_execute(lambda request: 0 if request.run_id != "venv" else None)
+    project.run("run", "--notest", "-e", "py,override").assert_success()
+
+    sync_cmds = {
+        call[0][0].conf.name: call[0][3].cmd for call in execute_calls.call_args_list if call[0][3].run_id == "uv-sync"
+    }
+    assert sync_cmds["py"][:4] == [shutil.which("uv"), "sync", "--directory", str(project.path / "src")]
+    assert "--directory" not in sync_cmds["override"]
+
+
+@pytest.mark.usefixtures("clear_python_preference_env_var")
 def test_uv_lock_list_dependencies_command(tox_project: ToxProjectCreator) -> None:
     project = tox_project({
         "tox.ini": """
