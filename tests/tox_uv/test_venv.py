@@ -414,6 +414,23 @@ def test_uv_venv_non_python_env_name(tox_project: ToxProjectCreator, env_name: s
     project.run("-vve", env_name).assert_success()
 
 
+@pytest.mark.parametrize(
+    "env_name",
+    [
+        pytest.param("py312-django-3.2", id="dependency-version"),
+        pytest.param("py312-3.2", id="adjacent-version"),
+        pytest.param("py312-py313", id="two-interpreters"),
+    ],
+)
+def test_uv_venv_ignore_base_python_conflict(tox_project: ToxProjectCreator, env_name: str) -> None:
+    project = tox_project({"tox.ini": f"[tox]\nignore_base_python_conflict=true\n[testenv:{env_name}]\npackage=skip"})
+    result = project.run("c", "-e", env_name, "-k", "base_python")
+    result.assert_success()
+    environment = result.state.envs[env_name]
+    assert isinstance(environment, UvVenv)
+    assert environment.env_version_spec() == sys.executable
+
+
 def test_uv_venv_na(tox_project: ToxProjectCreator) -> None:
     # an unavailable interpreter is skipped (exit 1), not a hard error, when skip_missing_interpreters is on
     project = tox_project({

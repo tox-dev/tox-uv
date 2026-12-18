@@ -21,8 +21,6 @@ from tox.execute.local_sub_process import LocalSubProcessExecutor
 from tox.execute.request import StdinSource
 from tox.tox_env.errors import Skip
 from tox.tox_env.python.api import (
-    PY_FACTORS_RE,
-    PY_FACTORS_RE_EXPLICIT_VERSION,
     NoInterpreter,
     Python,
     PythonInfo,
@@ -251,17 +249,9 @@ class UvVenv(Python, ABC):
     def _python_info_for_base(self, base: str) -> PythonInfo | None:
         base_path = Path(base)
         if base_path.is_absolute():  # pragma: win32 no cover
-            env_spec = PythonSpec.from_string_spec(self.name)
-            has_python_factor = any(
-                PY_FACTORS_RE.match(f) or PY_FACTORS_RE_EXPLICIT_VERSION.match(f) for f in self.name.split("-")
-            )
-            if not self._base_python_explicitly_set and env_spec.major is not None and has_python_factor:
-                spec = env_spec
-            elif (
-                not self._base_python_explicitly_set
-                and (base_from_name := self.extract_base_python(self.name)) is not None
-            ):
-                spec = PythonSpec.from_string_spec(base_from_name)
+            if not self._base_python_explicitly_set and (factor := self._unambiguous_python_factor()) is not None:
+                env_spec = PythonSpec.from_string_spec(self.name)
+                spec = env_spec if env_spec.major is not None else PythonSpec.from_string_spec(factor)
             else:
                 try:
                     info = self._get_virtualenv_py_info(base_path)
@@ -304,6 +294,11 @@ class UvVenv(Python, ABC):
             debug=bool(spec.debug),
             machine=spec.machine,
         )
+
+    def _unambiguous_python_factor(self) -> str | None:
+        with contextlib.suppress(ValueError):
+            return self.extract_base_python(self.name)
+        return None
 
     @staticmethod
     def _get_virtualenv_py_info(path: Path) -> VirtualenvPythonInfo:  # pragma: win32 no cover
