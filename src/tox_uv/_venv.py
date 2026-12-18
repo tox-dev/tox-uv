@@ -257,10 +257,7 @@ class UvVenv(Python, ABC):
             )
             if not self._base_python_explicitly_set and env_spec.major is not None and has_python_factor:
                 spec = env_spec
-            elif (
-                not self._base_python_explicitly_set
-                and (base_from_name := self.extract_base_python(self.name)) is not None
-            ):
+            elif not self._base_python_explicitly_set and (base_from_name := self._extract_base_python()) is not None:
                 spec = PythonSpec.from_string_spec(base_from_name)
             else:
                 try:
@@ -304,6 +301,11 @@ class UvVenv(Python, ABC):
             debug=bool(spec.debug),
             machine=spec.machine,
         )
+
+    def _extract_base_python(self) -> str | None:  # pragma: win32 no cover
+        with contextlib.suppress(ValueError):
+            return self.extract_base_python(self.name)
+        return None
 
     @staticmethod
     def _get_virtualenv_py_info(path: Path) -> VirtualenvPythonInfo:  # pragma: win32 no cover
