@@ -259,6 +259,21 @@ def test_uv_venv_system_site_packages_env_var(tox_project: ToxProjectCreator, mo
     assert got == "True"
 
 
+def test_uv_venv_system_site_packages_env_var_invalid(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    project = tox_project({"tox.ini": "[testenv]\npackage=skip"})
+    monkeypatch.setenv("VIRTUALENV_SYSTEM_SITE_PACKAGES", "maybe")
+
+    result = project.run("c", "-k", "system_site_packages")
+    result.assert_success()
+
+    parser = ConfigParser()
+    parser.read_string(result.out)
+    assert parser["testenv:py"]["system_site_packages"] == "False"
+    assert "ignoring VIRTUALENV_SYSTEM_SITE_PACKAGES: value 'maybe' cannot be transformed to bool" in result.out
+
+
 @pytest.fixture
 def other_interpreter_exe() -> (
     pathlib.Path

@@ -150,6 +150,15 @@ class UvVenv(Python, ABC):
         except (subprocess.TimeoutExpired, OSError):
             return "unknown"
 
+    def _system_site_packages_default(self) -> bool:
+        value = self.environment_variables.get("VIRTUALENV_SYSTEM_SITE_PACKAGES", "False")
+        try:
+            return StrConvert().to_bool(value)
+        except TypeError as exception:
+            # tox warns about a flag it cannot read and carries on; raising here would fail every run.
+            _LOGGER.warning("ignoring VIRTUALENV_SYSTEM_SITE_PACKAGES: %s", exception)
+            return False
+
     def register_config(self) -> None:
         """Register uv environment settings with tox."""
         super().register_config()
@@ -163,9 +172,7 @@ class UvVenv(Python, ABC):
             keys=["system_site_packages", "sitepackages"],
             of_type=bool,
             # tox passes both callback arguments.
-            default=lambda conf, name: StrConvert().to_bool(  # ruff:ignore[unused-lambda-argument]
-                self.environment_variables.get("VIRTUALENV_SYSTEM_SITE_PACKAGES", "False"),
-            ),
+            default=lambda conf, name: self._system_site_packages_default(),  # ruff:ignore[unused-lambda-argument]
             desc="create virtual environments that also have access to globally installed packages.",
         )
 
