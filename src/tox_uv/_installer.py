@@ -31,7 +31,8 @@ if TYPE_CHECKING:
 
 
 _LOGGER: Final[logging.Logger] = logging.getLogger(__name__)
-_URL_CREDENTIALS: Final[re.Pattern[str]] = re.compile(r"(?<=://)[^/@\s]*@")
+# uv accepts an email address as a username, so match through the last @ in the authority.
+_URL_CREDENTIALS: Final[re.Pattern[str]] = re.compile(r"(?<=://)[^/?#\s]*@")
 
 _UV_RESOLUTION_ENV_VARS: Final[frozenset[str]] = (  # simplint: ignore[single-user-constant]  # reused across installs
     frozenset({
@@ -136,8 +137,7 @@ class UvInstaller(Pip):
     def _recreate_if_resolution_changed(self) -> None:
         # uv pip install keeps installed versions that still satisfy the requirements, so new settings need a new env.
         settings = {
-            # The skipped variables only affect how packages are fetched, and going offline must not drop a working
-            # environment.
+            # Changing how uv fetches packages (e.g. going offline) must not discard a working environment.
             **{
                 name: value
                 for name, value in self._install_env_vars().items()
@@ -153,7 +153,7 @@ class UvInstaller(Pip):
                 raise Recreate(msg)
 
     def _install_env_vars(self) -> dict[str, str]:
-        # Index tokens rotate and must not be written to the cache on disk, so credentials in URLs are dropped.
+        # Both caches persist these values on disk. Rotating an index token should leave both valid.
         return {
             name: _URL_CREDENTIALS.sub("", value)
             for name, value in self._env.environment_variables.items()

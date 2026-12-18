@@ -1,2 +1,1 @@
-Keep credentials in index URLs out of the dependency install cache in `.tox-info.json`, so index tokens are not written
-to disk and a rotated token no longer reinstalls dependencies.
+Keep index URL credentials out of `.tox-info.json` so rotating a token no longer reinstalls dependencies.

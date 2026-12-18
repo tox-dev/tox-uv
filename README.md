@@ -392,8 +392,9 @@ with `dependency_groups`.
 
 tox-uv records a curated set of `UV_*` environment variables, `uv_resolution`, and `pip_pre` with the environment. When
 any of them changes, via `set_env` or in the environment tox passes through, the environment is recreated so that uv
-resolves with the new settings; `uv pip install` keeps installed versions that still satisfy the requirements.
-Credentials in index URLs are ignored, so a rotated token does not recreate the environment. The tracked variables are:
+resolves with the new settings; `uv pip install` keeps installed versions that still satisfy the requirements. tox-uv
+passes index URLs to uv unchanged but strips credentials before caching them in `.tox-info.json`. Rotating a token alone
+does not reinstall dependencies or recreate the environment. The tracked variables are:
 
 `UV_CONSTRAINT`, `UV_DEFAULT_INDEX`, `UV_EXCLUDE`, `UV_EXCLUDE_NEWER`, `UV_EXTRA_INDEX_URL`, `UV_FIND_LINKS`,
 `UV_FORK_STRATEGY`, `UV_INDEX`, `UV_INDEX_STRATEGY`, `UV_INDEX_URL`, `UV_KEYRING_PROVIDER`, `UV_NO_INDEX`,
