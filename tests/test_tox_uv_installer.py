@@ -787,3 +787,28 @@ def test_uv_install_wheel_without_workspace(
         ["install", "packaging>=20"],
         ["install", "--reinstall", "--no-deps", f"demo-root@{wheel.as_uri()}"],
     ]
+
+
+@pytest.mark.parametrize("name", ["UV_INDEX_URL", "UV_EXTRA_INDEX_URL"])
+def test_uv_deps_cache_omits_index_credentials(tox_project: ToxProjectCreator, name: str) -> None:
+    ini = "[testenv]\npackage = skip\ndeps = tomli\n"
+    project = tox_project({"tox.ini": f"{ini}set_env = {name} = https://user:s3cret@pypi.example/simple\n"})
+    installs: list[str] = []
+
+    def handler(request: ExecuteRequest) -> int | None:
+        if "install" in request.run_id:
+            installs.append(request.run_id)
+            return 0
+        return None
+
+    project.patch_execute(handler)
+    project.run("r").assert_success()
+
+    assert "s3cret" not in (project.path / ".tox" / "py" / ".tox-info.json").read_text()
+
+    # a rotated token must not make tox reinstall the dependencies
+    installs.clear()
+    (project.path / "tox.ini").write_text(f"{ini}set_env = {name} = https://user:rotated@pypi.example/simple\n")
+    project.run("r").assert_success()
+
+    assert not installs

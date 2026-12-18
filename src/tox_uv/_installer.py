@@ -136,10 +136,10 @@ class UvInstaller(Pip):
     def _recreate_if_resolution_changed(self) -> None:
         # uv pip install keeps installed versions that still satisfy the requirements, so new settings need a new env.
         settings = {
-            # Index tokens rotate, so credentials in URLs do not count as a change; the skipped variables only affect
-            # how packages are fetched, and going offline must not drop a working environment.
+            # The skipped variables only affect how packages are fetched, and going offline must not drop a working
+            # environment.
             **{
-                name: _URL_CREDENTIALS.sub("", value)
+                name: value
                 for name, value in self._install_env_vars().items()
                 if name not in {"UV_KEYRING_PROVIDER", "UV_OFFLINE", "UV_REQUIRE_HASHES"}
             },
@@ -153,8 +153,11 @@ class UvInstaller(Pip):
                 raise Recreate(msg)
 
     def _install_env_vars(self) -> dict[str, str]:
+        # Index tokens rotate and must not be written to the cache on disk, so credentials in URLs are dropped.
         return {
-            name: value for name, value in self._env.environment_variables.items() if name in _UV_RESOLUTION_ENV_VARS
+            name: _URL_CREDENTIALS.sub("", value)
+            for name, value in self._env.environment_variables.items()
+            if name in _UV_RESOLUTION_ENV_VARS
         }
 
     def _install_list_of_deps(
