@@ -41,6 +41,7 @@ dynamic = [
 ]
 dependencies = [
   "packaging>=26.3",
+  "python-discovery>=1.7",
   "tox<5,>=4.64.7",
 ]
 urls.Changelog = "https://github.com/tox-dev/tox-uv/blob/main/CHANGELOG.md"
