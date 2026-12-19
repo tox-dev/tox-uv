@@ -68,6 +68,7 @@ class UvVenv(Python, ABC):
         self._executor: Execute | None = None
         self._installer: UvInstaller | None = None
         self._displayed_uv_constraint_warning = False
+        self._resolving_env_python = False
         super().__init__(create_args)
 
     @property
@@ -424,12 +425,17 @@ class UvVenv(Python, ABC):
             # tox adds the environment to PATH after it has recorded ownership.
             if self.base_python.version_info.minor:
                 return self.base_python
-            env_python = self.env_python()
-            path = (
-                env_python
-                if env_python.exists()
-                else self._find_uv_python(self.env_version_spec(), self.environment_variables)
-            )
+            # env_dir can contain {py_dot_ver}, so a nested lookup must bypass the environment directory.
+            if not self._resolving_env_python:
+                self._resolving_env_python = True
+                try:
+                    env_python = self.env_python()
+                finally:
+                    self._resolving_env_python = False
+                if env_python.exists():
+                    return self._get_virtualenv_py_info(env_python)
+            env = super().environment_variables if self._resolving_env_python else self.environment_variables
+            path = self._find_uv_python(self.env_version_spec(), env)
             if path is None:
                 error = NoInterpreter(self.conf["base_python"])
                 if self._skip_missing_interpreters:

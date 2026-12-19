@@ -1005,9 +1005,10 @@ commands = [["python", "-c", "{command}"], ["python", "-c", "print('substituted=
 
 
 def test_py_dot_ver_without_minor_version_before_creation(tox_project: ToxProjectCreator) -> None:
-    result = tox_project({"tox.ini": "[testenv:a]\nbase_python=python3"}).run("c", "-e", "a", "-k", "py_dot_ver")
+    project = tox_project({"tox.ini": "[testenv:a]\nbase_python=python3\nenv_dir={toxworkdir}/a-{py_dot_ver}"})
+    result = project.run("c", "-e", "a", "-k", "env_dir")
     result.assert_success()
-    _, _, minor = result.out.rpartition("py_dot_ver = 3.")
+    _, _, minor = result.out.rpartition("a-3.")
     assert int(minor) > 0
 
 
