@@ -985,6 +985,32 @@ def test_get_python_abs_path_with_impl(env_name: str, expected_impl: str, mocker
     assert python_info.implementation.lower() == expected_impl.lower()
 
 
+@pytest.mark.parametrize("base_python", [pytest.param("python3", id="major"), pytest.param("python", id="name")])
+def test_py_dot_ver_without_minor_version(tox_project: ToxProjectCreator, base_python: str) -> None:
+    command = "import sys; print('real={}.{}'.format(*sys.version_info))"
+    project = tox_project({
+        "tox.toml": f"""\
+[env.a]
+package = "skip"
+base_python = "{base_python}"
+commands = [["python", "-c", "{command}"], ["python", "-c", "print('substituted={{py_dot_ver}}')"]]
+"""
+    })
+
+    result = project.run("r", "-e", "a")
+
+    result.assert_success()
+    versions = dict(line.split("=") for line in result.out.splitlines() if line.startswith(("real=", "substituted=")))
+    assert versions["substituted"] == versions["real"]
+
+
+def test_py_dot_ver_without_minor_version_before_creation(tox_project: ToxProjectCreator) -> None:
+    result = tox_project({"tox.ini": "[testenv:a]\nbase_python=python3"}).run("c", "-e", "a", "-k", "py_dot_ver")
+    result.assert_success()
+    _, _, minor = result.out.rpartition("py_dot_ver = 3.")
+    assert int(minor) > 0
+
+
 @pytest.mark.parametrize(
     ("base_python", "expected"),
     [

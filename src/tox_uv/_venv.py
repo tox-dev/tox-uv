@@ -490,6 +490,17 @@ class UvVenv(Python, ABC):
         config = self.conf if "skip_missing_interpreters" in self.conf else self.core
         return config.get("skip_missing_interpreters", bool)
 
+    def py_dot_ver(self) -> str:
+        """
+        Give the environment's Python version when the interpreter request leaves the minor version open.
+
+        :returns: major and minor version, such as ``3.15``
+        """
+        if self.base_python.version_info.minor:
+            return super().py_dot_ver()
+        version = self._py_info.version_info
+        return f"{version.major}.{version.minor}"
+
     def prepend_env_var_path(self) -> list[Path]:
         """
         Make the environment and uv executables available on PATH.
