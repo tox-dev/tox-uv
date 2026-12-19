@@ -160,10 +160,7 @@ class UvVenv(Python, ABC):
         self.conf.add_config(
             keys=["system_site_packages", "sitepackages"],
             of_type=bool,
-            # tox passes both callback arguments.
-            default=lambda conf, name: StrConvert().to_bool(  # ruff:ignore[unused-lambda-parameter]
-                self.environment_variables.get("VIRTUALENV_SYSTEM_SITE_PACKAGES", "False"),
-            ),
+            default=self._system_site_packages_default,
             desc="create virtual environments that also have access to globally installed packages.",
         )
 
@@ -198,6 +195,18 @@ class UvVenv(Python, ABC):
             ),
             post_process=uv_python_preference_post_process,
         )
+
+    def _system_site_packages_default(self, _conf: Config, _name: str | None) -> bool:
+        value = self.environment_variables.get("VIRTUALENV_SYSTEM_SITE_PACKAGES", "False")
+        try:
+            return StrConvert.to_bool(value)
+        except TypeError:
+            stderr = self.log_handler.stderr
+            stderr.write(
+                f"{self.conf.name}: WARNING: ignoring invalid boolean VIRTUALENV_SYSTEM_SITE_PACKAGES, using False\n"
+            )
+            stderr.flush()
+            return False
 
     @property
     def environment_variables(self) -> dict[str, str]:

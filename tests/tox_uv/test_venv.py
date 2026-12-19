@@ -259,6 +259,31 @@ def test_uv_venv_system_site_packages_env_var(tox_project: ToxProjectCreator, mo
     assert got == "True"
 
 
+def test_invalid_system_site_packages_warning_in_parallel(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("VIRTUALENV_SYSTEM_SITE_PACKAGES", "maybe")
+    project = tox_project({"tox.ini": "[testenv]\npackage=skip\nparallel_show_output=true"})
+
+    result = project.run("p", "-e", "py", "--parallel-no-spinner")
+
+    result.assert_success()
+    assert "py: WARNING: ignoring invalid boolean VIRTUALENV_SYSTEM_SITE_PACKAGES, using False" in result.err
+
+
+def test_uv_venv_system_site_packages_env_var_invalid(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("VIRTUALENV_SYSTEM_SITE_PACKAGES", "maybe")
+    project = tox_project({"tox.ini": "[testenv]\npackage=skip"})
+
+    result = project.run("c", "-e", "py", "-k", "system_site_packages", "--format", "json")
+
+    result.assert_success()
+    assert json.loads(result.out) == {"env": {"py": {"system_site_packages": False}}}
+    assert result.err == "py: WARNING: ignoring invalid boolean VIRTUALENV_SYSTEM_SITE_PACKAGES, using False\n"
+
+
 @pytest.fixture
 def other_interpreter_exe() -> (
     pathlib.Path

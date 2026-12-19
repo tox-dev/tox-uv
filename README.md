@@ -358,8 +358,8 @@ necessary. However, It is possible to adjust `uv`'s Python version selection pre
 ### `system_site_packages` (`sitepackages`)
 
 Create virtual environments with access to globally installed packages. `VIRTUALENV_SYSTEM_SITE_PACKAGES` sets the
-default. Changing the setting recreates the environment. See
-[tox's `system_site_packages` option](https://tox.wiki/en/latest/config.html#system_site_packages).
+default. If the value is not a boolean, tox-uv warns on stderr and defaults to `false`. Changing the setting recreates
+the environment. See [tox's `system_site_packages` option](https://tox.wiki/en/latest/config.html#system_site_packages).
 
 ## Package installation
 
