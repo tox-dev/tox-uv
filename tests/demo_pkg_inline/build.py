@@ -76,7 +76,7 @@ _METADATA_FILES: Final[MappingProxyType[str, str]] = MappingProxyType({
 
 
 # PEP 517 requires the config_settings parameter.
-def get_requires_for_build_wheel(config_settings: dict[str, str] | None = None) -> list[str]:  # ruff: ignore[unused-function-argument]
+def get_requires_for_build_wheel(config_settings: dict[str, str] | None = None) -> list[str]:  # ruff: ignore[unused-function-parameter]
     return []  # pragma: no cover # only executed in non-host pythons
 
 
@@ -90,7 +90,7 @@ def build_editable(
 
 def build_wheel(
     wheel_directory: str,
-    config_settings: dict[str, str] | None = None,  # ruff: ignore[unused-function-argument] fixture backend ignores frontend settings
+    config_settings: dict[str, str] | None = None,  # ruff: ignore[unused-function-parameter] fixture backend ignores frontend settings
     metadata_directory: str | None = None,
 ) -> str:
     base_name = f"{_NAME_IN_ARTIFACT}-{_VERSION}-py{sys.version_info[0]}-none-any.whl"
@@ -114,7 +114,7 @@ def build_wheel(
 
 
 # PEP 517 requires the config_settings parameter.
-def build_sdist(sdist_directory: str, config_settings: dict[str, str] | None = None) -> str:  # ruff: ignore[unused-function-argument]
+def build_sdist(sdist_directory: str, config_settings: dict[str, str] | None = None) -> str:  # ruff: ignore[unused-function-parameter]
     result = f"{_NAME_IN_ARTIFACT}-{_VERSION}.tar.gz"  # pragma: win32 cover
     with tarfile.open(str(Path(sdist_directory) / result), "w:gz") as tar:  # pragma: win32 cover
         root = Path(__file__).parent  # pragma: win32 cover
@@ -124,5 +124,5 @@ def build_sdist(sdist_directory: str, config_settings: dict[str, str] | None = N
 
 
 # PEP 517 requires the config_settings parameter.
-def get_requires_for_build_sdist(config_settings: dict[str, str] | None = None) -> list[str]:  # ruff: ignore[unused-function-argument]
+def get_requires_for_build_sdist(config_settings: dict[str, str] | None = None) -> list[str]:  # ruff: ignore[unused-function-parameter]
     return []  # pragma: no cover # only executed in non-host pythons

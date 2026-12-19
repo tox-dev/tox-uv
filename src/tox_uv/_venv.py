@@ -161,14 +161,14 @@ class UvVenv(Python, ABC):
             keys=["system_site_packages", "sitepackages"],
             of_type=bool,
             # tox passes both callback arguments.
-            default=lambda conf, name: StrConvert().to_bool(  # ruff:ignore[unused-lambda-argument]
+            default=lambda conf, name: StrConvert().to_bool(  # ruff:ignore[unused-lambda-parameter]
                 self.environment_variables.get("VIRTUALENV_SYSTEM_SITE_PACKAGES", "False"),
             ),
             desc="create virtual environments that also have access to globally installed packages.",
         )
 
         # tox passes both callback arguments.
-        def uv_python_preference_default(conf: Config, name: str | None) -> str:  # ruff: ignore[unused-function-argument]
+        def uv_python_preference_default(conf: Config, name: str | None) -> str:  # ruff: ignore[unused-function-parameter]
             return (
                 "none"
                 if {"UV_NO_MANAGED_PYTHON", "UV_MANAGED_PYTHON"} & set(os.environ)

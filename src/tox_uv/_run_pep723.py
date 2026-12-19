@@ -33,7 +33,7 @@ class UvVenvPep723Runner(Pep723Mixin, UvVenv, RunToxEnv):
         """
         return "uv-venv-pep-723"
 
-    def _register_package_conf(self) -> bool:  # ruff:ignore[no-self-use] tox instance hook
+    def _register_package_conf(self) -> bool:  # ruff:ignore[unused-self] tox instance hook
         return False
 
     def _build_packages(self) -> list[Package]:
