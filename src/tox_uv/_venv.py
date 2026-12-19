@@ -234,6 +234,9 @@ class UvVenv(Python, ABC):
         result["system_site_packages"] = self.conf["system_site_packages"]
         if self.conf["uv_python_preference"] != "none":
             result["python_preference"] = self.conf["uv_python_preference"]
+        # A version range has no version of its own, so changing it must still recreate the environment.
+        if version_specifier := self.base_python.extra.get("version_specifier"):
+            result["version_specifier"] = version_specifier
         env_dir = cast("Path", self.core["tox_root"]) / cast("Path", self.conf["env_dir"])
         result["venv"] = str(self.venv_dir.relative_to(env_dir))
         return result
@@ -289,7 +292,11 @@ class UvVenv(Python, ABC):
             version=str(spec),
             is_64=spec.architecture == 64,  # ruff:ignore[magic-value-comparison] 64-bit width
             platform=sys.platform,
-            extra={"architecture": spec.architecture, "requested_micro": spec.micro},
+            extra={
+                "architecture": spec.architecture,
+                "requested_micro": spec.micro,
+                "version_specifier": None if spec.version_specifier is None else str(spec.version_specifier),
+            },
             free_threaded=bool(spec.free_threaded),
             debug=bool(spec.debug),
             machine=spec.machine,
@@ -341,12 +348,13 @@ class UvVenv(Python, ABC):
 
         uv_imp = base_python.impl_lower
         variant = f"{'+freethreaded' if base_python.free_threaded else ''}{'+debug' if base_python.debug else ''}"
-        version = f"{base.major}.{base.minor}"
+        version_specifier = base_python.extra.get("version_specifier")
+        version = version_specifier or f"{base.major}.{base.minor}"
         if (micro := base_python.extra.get("requested_micro")) is not None:
             version = f"{version}.{micro}"
-        if not base.major:  # pragma: win32 no cover
+        if not base.major and not version_specifier:  # pragma: win32 no cover
             version_spec = f"{uv_imp}"
-        elif not base.minor:
+        elif not base.minor and not version_specifier:
             version_spec = f"{uv_imp}{base.major}{variant}"
         elif architecture or base_python.machine:
             raw_os = base_python.platform.lower()

@@ -1015,6 +1015,47 @@ def test_env_version_spec_preserves_requested_micro(base_python: str, expected: 
     assert uv_venv.env_version_spec() == expected
 
 
+@pytest.mark.parametrize(
+    ("base_python", "expected"),
+    [
+        pytest.param(">=3.11", "cpython>=3.11", id="minimum"),
+        pytest.param(">=3.11,<3.13", "cpython>=3.11,<3.13", id="range"),
+        pytest.param("pypy>=3.10", "pypy>=3.10", id="implementation"),
+        pytest.param(">=3.13t", "cpython>=3.13+freethreaded", id="free-threaded"),
+        pytest.param(">=3.11-64", "cpython->=3.11-windows-x86_64-none", id="architecture"),
+    ],
+)
+def test_env_version_spec_version_specifier(base_python: str, expected: str, mocker: MockerFixture) -> None:
+    uv_venv = _TestUvVenv(create_args=mocker.create_autospec(ToxEnvCreateArgs, instance=True))
+    mocker.patch("sys.platform", "win32")
+    python_info = uv_venv.get_python_info(base_python)
+    assert python_info is not None
+    uv_venv.set_base_python(python_info)
+    assert uv_venv.env_version_spec() == expected
+
+
+def test_uv_venv_version_specifier_without_match(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({
+        "tox.ini": "[tox]\nskip_missing_interpreters=true\n[testenv:a]\npackage=skip\nbase_python=>=99"
+    })
+    result = project.run("r", "-e", "a")
+    result.assert_failed()
+    assert "could not find python interpreter with spec(s): cpython>=99" in result.out
+
+
+def test_uv_venv_version_specifier_change_recreates(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({"tox.toml": '[env.a]\npackage = "skip"\nbase_python = ">=3"'})
+    project.run("r", "-e", "a").assert_success()
+    unchanged = project.run("r", "-e", "a")
+    unchanged.assert_success()
+    assert "recreate env" not in unchanged.out
+
+    (project.path / "tox.toml").write_text('[env.a]\npackage = "skip"\nbase_python = ">=3,<99"', encoding="utf-8")
+    changed = project.run("r", "-e", "a")
+    changed.assert_success()
+    assert "recreate env because python changed version_specifier" in changed.out
+
+
 def test_env_version_spec_no_architecture(mocker: MockerFixture) -> None:
     uv_venv = _TestUvVenv(create_args=mocker.create_autospec(ToxEnvCreateArgs, instance=True))
     python_info = PythonInfo(
