@@ -16,6 +16,7 @@ from importlib.resources import as_file, files
 from pathlib import Path
 from typing import TYPE_CHECKING, Final, Literal, TypeAlias, cast
 
+from python_discovery import PythonSpec
 from tox.config.loader.str_convert import StrConvert
 from tox.execute.local_sub_process import LocalSubProcessExecutor
 from tox.execute.request import StdinSource
@@ -29,7 +30,6 @@ from tox.tox_env.python.api import (
 from virtualenv.app_data import make_app_data
 from virtualenv.discovery.cached_py_info import from_exe
 from virtualenv.discovery.py_info import PythonInfo as VirtualenvPythonInfo
-from virtualenv.discovery.py_spec import PythonSpec
 
 from ._installer import UvInstaller
 

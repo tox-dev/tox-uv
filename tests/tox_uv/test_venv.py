@@ -1004,20 +1004,6 @@ def test_get_python_abs_path_with_impl(env_name: str, expected_impl: str, mocker
             "cpython-3.13.1+freethreaded+debug-windows-x86_64-none",
             id="micro-free-threaded-debug-architecture",
         ),
-    ],
-)
-def test_env_version_spec_preserves_requested_micro(base_python: str, expected: str, mocker: MockerFixture) -> None:
-    uv_venv = _TestUvVenv(create_args=mocker.create_autospec(ToxEnvCreateArgs, instance=True))
-    mocker.patch("sys.platform", "win32")
-    python_info = uv_venv.get_python_info(base_python)
-    assert python_info is not None
-    uv_venv.set_base_python(python_info)
-    assert uv_venv.env_version_spec() == expected
-
-
-@pytest.mark.parametrize(
-    ("base_python", "expected"),
-    [
         pytest.param(">=3.11", "cpython>=3.11", id="minimum"),
         pytest.param(">=3.11,<3.13", "cpython>=3.11,<3.13", id="range"),
         pytest.param("pypy>=3.10", "pypy>=3.10", id="implementation"),
@@ -1025,7 +1011,7 @@ def test_env_version_spec_preserves_requested_micro(base_python: str, expected: 
         pytest.param(">=3.11-64", "cpython->=3.11-windows-x86_64-none", id="architecture"),
     ],
 )
-def test_env_version_spec_version_specifier(base_python: str, expected: str, mocker: MockerFixture) -> None:
+def test_env_version_spec_preserves_version_request(base_python: str, expected: str, mocker: MockerFixture) -> None:
     uv_venv = _TestUvVenv(create_args=mocker.create_autospec(ToxEnvCreateArgs, instance=True))
     mocker.patch("sys.platform", "win32")
     python_info = uv_venv.get_python_info(base_python)
