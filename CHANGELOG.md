@@ -2,6 +2,24 @@
 
 <!-- towncrier release notes start -->
 
+<a name="release-1-40-1"></a>
+
+## 1.40.1 (2026-12-18)
+
+<a name="release-1-40-1-fixed"></a>
+
+### Fixed
+
+- Keep index URL credentials out of `.tox-info.json` so rotating a token no longer reinstalls dependencies
+  ([#483](https://github.com/tox-dev/tox-uv/pull/483)) by [@DheerajPiduru52](https://github.com/DheerajPiduru52) and
+  [@gaborbernat](https://github.com/gaborbernat).
+- Use the `package_root` or `setupdir` from `[tox]` for `uv sync` unless the environment sets its own path
+  ([#482](https://github.com/tox-dev/tox-uv/pull/482)) by [@arod19](https://github.com/arod19) and
+  [@gaborbernat](https://github.com/gaborbernat).
+- With `ignore_base_python_conflict = true`, tox-uv now uses the interpreter tox selects when an environment name
+  contains two Python versions, as in `py312-django-3.2` ([#481](https://github.com/tox-dev/tox-uv/pull/481)) by
+  [@arod19](https://github.com/arod19) and [@gaborbernat](https://github.com/gaborbernat).
+
 <a name="release-1-40-0"></a>
 
 ## 1.40.0 (2026-12-17)

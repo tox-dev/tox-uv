@@ -217,6 +217,10 @@ Note that when using `uv-venv-lock-runner`, _all_ dependencies will come from th
 Therefore, options like `deps` are ignored (and all others
 [enumerated here](https://tox.wiki/en/stable/config.html#python-run) as Python run flags).
 
+If `pyproject.toml` and `uv.lock` live in a subdirectory, set `package_root = sub` (or `setupdir = sub`) in `[tox]`. The
+lock runner runs `uv sync` in that directory. Relative paths start at `tox_root`. Set `package_root = .` in an
+environment to use the lock file at the root instead.
+
 Pass tox's `--skip-env-install` to reuse an existing environment without running `uv sync`.
 
 ### `package`
@@ -354,8 +358,8 @@ necessary. However, It is possible to adjust `uv`'s Python version selection pre
 ### `system_site_packages` (`sitepackages`)
 
 Create virtual environments with access to globally installed packages. `VIRTUALENV_SYSTEM_SITE_PACKAGES` sets the
-default. Changing the setting recreates the environment. See
-[tox's `system_site_packages` option](https://tox.wiki/en/latest/config.html#system_site_packages).
+default. If the value is not a boolean, tox-uv warns on stderr and defaults to `false`. Changing the setting recreates
+the environment. See [tox's `system_site_packages` option](https://tox.wiki/en/latest/config.html#system_site_packages).
 
 ## Package installation
 
@@ -392,8 +396,9 @@ with `dependency_groups`.
 
 tox-uv records a curated set of `UV_*` environment variables, `uv_resolution`, and `pip_pre` with the environment. When
 any of them changes, via `set_env` or in the environment tox passes through, the environment is recreated so that uv
-resolves with the new settings; `uv pip install` keeps installed versions that still satisfy the requirements.
-Credentials in index URLs are ignored, so a rotated token does not recreate the environment. The tracked variables are:
+resolves with the new settings; `uv pip install` keeps installed versions that still satisfy the requirements. tox-uv
+passes index URLs to uv unchanged but strips credentials before caching them in `.tox-info.json`. Rotating a token alone
+does not reinstall dependencies or recreate the environment. The tracked variables are:
 
 `UV_CONSTRAINT`, `UV_DEFAULT_INDEX`, `UV_EXCLUDE`, `UV_EXCLUDE_NEWER`, `UV_EXTRA_INDEX_URL`, `UV_FIND_LINKS`,
 `UV_FORK_STRATEGY`, `UV_INDEX`, `UV_INDEX_STRATEGY`, `UV_INDEX_URL`, `UV_KEYRING_PROVIDER`, `UV_NO_INDEX`,

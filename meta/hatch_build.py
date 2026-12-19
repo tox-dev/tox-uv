@@ -11,7 +11,7 @@ class CustomMetadataHook(MetadataHookInterface):
     """Keep the bundled and bare distribution versions in sync."""
 
     # Hatchling calls this instance hook.
-    def update(self, metadata: dict[str, str | list[str]]) -> None:  # ruff:ignore[no-self-use]
+    def update(self, metadata: dict[str, str | list[str]]) -> None:  # ruff:ignore[unused-self]
         """
         Pin the bare distribution dependency to this release's version.
 

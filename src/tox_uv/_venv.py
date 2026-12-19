@@ -21,8 +21,6 @@ from tox.execute.local_sub_process import LocalSubProcessExecutor
 from tox.execute.request import StdinSource
 from tox.tox_env.errors import Skip
 from tox.tox_env.python.api import (
-    PY_FACTORS_RE,
-    PY_FACTORS_RE_EXPLICIT_VERSION,
     NoInterpreter,
     Python,
     PythonInfo,
@@ -150,15 +148,6 @@ class UvVenv(Python, ABC):
         except (subprocess.TimeoutExpired, OSError):
             return "unknown"
 
-    def _system_site_packages_default(self) -> bool:
-        value = self.environment_variables.get("VIRTUALENV_SYSTEM_SITE_PACKAGES", "False")
-        try:
-            return StrConvert().to_bool(value)
-        except TypeError as exception:
-            # tox warns about a flag it cannot read and carries on; raising here would fail every run.
-            _LOGGER.warning("ignoring VIRTUALENV_SYSTEM_SITE_PACKAGES: %s", exception)
-            return False
-
     def register_config(self) -> None:
         """Register uv environment settings with tox."""
         super().register_config()
@@ -171,13 +160,12 @@ class UvVenv(Python, ABC):
         self.conf.add_config(
             keys=["system_site_packages", "sitepackages"],
             of_type=bool,
-            # tox passes both callback arguments.
-            default=lambda conf, name: self._system_site_packages_default(),  # ruff:ignore[unused-lambda-argument]
+            default=self._system_site_packages_default,
             desc="create virtual environments that also have access to globally installed packages.",
         )
 
         # tox passes both callback arguments.
-        def uv_python_preference_default(conf: Config, name: str | None) -> str:  # ruff: ignore[unused-function-argument]
+        def uv_python_preference_default(conf: Config, name: str | None) -> str:  # ruff: ignore[unused-function-parameter]
             return (
                 "none"
                 if {"UV_NO_MANAGED_PYTHON", "UV_MANAGED_PYTHON"} & set(os.environ)
@@ -207,6 +195,18 @@ class UvVenv(Python, ABC):
             ),
             post_process=uv_python_preference_post_process,
         )
+
+    def _system_site_packages_default(self, _conf: Config, _name: str | None) -> bool:
+        value = self.environment_variables.get("VIRTUALENV_SYSTEM_SITE_PACKAGES", "False")
+        try:
+            return StrConvert.to_bool(value)
+        except TypeError:
+            stderr = self.log_handler.stderr
+            stderr.write(
+                f"{self.conf.name}: WARNING: ignoring invalid boolean VIRTUALENV_SYSTEM_SITE_PACKAGES, using False\n"
+            )
+            stderr.flush()
+            return False
 
     @property
     def environment_variables(self) -> dict[str, str]:
@@ -258,17 +258,9 @@ class UvVenv(Python, ABC):
     def _python_info_for_base(self, base: str) -> PythonInfo | None:
         base_path = Path(base)
         if base_path.is_absolute():  # pragma: win32 no cover
-            env_spec = PythonSpec.from_string_spec(self.name)
-            has_python_factor = any(
-                PY_FACTORS_RE.match(f) or PY_FACTORS_RE_EXPLICIT_VERSION.match(f) for f in self.name.split("-")
-            )
-            if not self._base_python_explicitly_set and env_spec.major is not None and has_python_factor:
-                spec = env_spec
-            elif (
-                not self._base_python_explicitly_set
-                and (base_from_name := self.extract_base_python(self.name)) is not None
-            ):
-                spec = PythonSpec.from_string_spec(base_from_name)
+            if not self._base_python_explicitly_set and (factor := self._unambiguous_python_factor()) is not None:
+                env_spec = PythonSpec.from_string_spec(self.name)
+                spec = env_spec if env_spec.major is not None else PythonSpec.from_string_spec(factor)
             else:
                 try:
                     info = self._get_virtualenv_py_info(base_path)
@@ -311,6 +303,11 @@ class UvVenv(Python, ABC):
             debug=bool(spec.debug),
             machine=spec.machine,
         )
+
+    def _unambiguous_python_factor(self) -> str | None:
+        with contextlib.suppress(ValueError):
+            return self.extract_base_python(self.name)
+        return None
 
     @staticmethod
     def _get_virtualenv_py_info(path: Path) -> VirtualenvPythonInfo:  # pragma: win32 no cover

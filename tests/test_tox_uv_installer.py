@@ -787,3 +787,31 @@ def test_uv_install_wheel_without_workspace(
         ["install", "packaging>=20"],
         ["install", "--reinstall", "--no-deps", f"demo-root@{wheel.as_uri()}"],
     ]
+
+
+@pytest.mark.parametrize(
+    ("name", "url"),
+    [
+        pytest.param("UV_INDEX_URL", "https://user:initial@pypi.example/simple", id="index"),
+        pytest.param("UV_EXTRA_INDEX_URL", "https://user@example.org:initial@pypi.example/simple", id="email"),
+    ],
+)
+def test_uv_deps_cache_omits_index_credentials(tox_project: ToxProjectCreator, name: str, url: str) -> None:
+    project = tox_project({
+        "tox.ini": "[testenv]\npackage = skip\ndeps = tomli\ndependency_groups = test\n",
+        "pyproject.toml": '[dependency-groups]\ntest = ["pytest"]',
+    })
+    execute_calls = project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
+
+    project.run("r", "-x", f"testenv.set_env={name}={url}").assert_success()
+    cache = (project.path / ".tox" / "py" / ".tox-info.json").read_text()
+    assert "initial" not in cache
+    assert "https://pypi.example/simple" in cache
+
+    rotated = url.replace("initial", "rotated")
+    project.run("r", "-x", f"testenv.set_env={name}={rotated}").assert_success()
+
+    assert [call.args[3].env[name] for call in execute_calls.call_args_list if "install" in call.args[3].run_id] == [
+        url,
+        url,
+    ]

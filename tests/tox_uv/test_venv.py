@@ -259,19 +259,29 @@ def test_uv_venv_system_site_packages_env_var(tox_project: ToxProjectCreator, mo
     assert got == "True"
 
 
+def test_invalid_system_site_packages_warning_in_parallel(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("VIRTUALENV_SYSTEM_SITE_PACKAGES", "maybe")
+    project = tox_project({"tox.ini": "[testenv]\npackage=skip\nparallel_show_output=true"})
+
+    result = project.run("p", "-e", "py", "--parallel-no-spinner")
+
+    result.assert_success()
+    assert "py: WARNING: ignoring invalid boolean VIRTUALENV_SYSTEM_SITE_PACKAGES, using False" in result.err
+
+
 def test_uv_venv_system_site_packages_env_var_invalid(
     tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    project = tox_project({"tox.ini": "[testenv]\npackage=skip"})
     monkeypatch.setenv("VIRTUALENV_SYSTEM_SITE_PACKAGES", "maybe")
+    project = tox_project({"tox.ini": "[testenv]\npackage=skip"})
 
-    result = project.run("c", "-k", "system_site_packages")
+    result = project.run("c", "-e", "py", "-k", "system_site_packages", "--format", "json")
+
     result.assert_success()
-
-    parser = ConfigParser()
-    parser.read_string(result.out)
-    assert parser["testenv:py"]["system_site_packages"] == "False"
-    assert "ignoring VIRTUALENV_SYSTEM_SITE_PACKAGES: value 'maybe' cannot be transformed to bool" in result.out
+    assert json.loads(result.out) == {"env": {"py": {"system_site_packages": False}}}
+    assert result.err == "py: WARNING: ignoring invalid boolean VIRTUALENV_SYSTEM_SITE_PACKAGES, using False\n"
 
 
 @pytest.fixture
@@ -427,6 +437,23 @@ def test_uv_venv_non_python_env_name(tox_project: ToxProjectCreator, env_name: s
         "tox.ini": f"[testenv:{env_name}]\npackage=skip\nskip_install=true\ncommands=python --version"
     })
     project.run("-vve", env_name).assert_success()
+
+
+@pytest.mark.parametrize(
+    "env_name",
+    [
+        pytest.param("py312-django-3.2", id="dependency-version"),
+        pytest.param("py312-3.2", id="adjacent-version"),
+        pytest.param("py312-py313", id="two-interpreters"),
+    ],
+)
+def test_uv_venv_ignore_base_python_conflict(tox_project: ToxProjectCreator, env_name: str) -> None:
+    project = tox_project({"tox.ini": f"[tox]\nignore_base_python_conflict=true\n[testenv:{env_name}]\npackage=skip"})
+    result = project.run("c", "-e", env_name, "-k", "base_python")
+    result.assert_success()
+    environment = result.state.envs[env_name]
+    assert isinstance(environment, UvVenv)
+    assert environment.env_version_spec() == sys.executable
 
 
 def test_uv_venv_na(tox_project: ToxProjectCreator) -> None:
