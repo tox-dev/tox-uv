@@ -144,6 +144,25 @@ def test_uv_venv_preference_override_via_env_var(
     assert got == "only-managed"
 
 
+@pytest.mark.parametrize(
+    "preference",
+    [
+        pytest.param("SYSTEM", id="upper-case"),
+        pytest.param(" system", id="leading-space"),
+        pytest.param("Managed ", id="mixed-case-trailing-space"),
+        pytest.param("  ", id="blank"),
+    ],
+)
+def test_uv_venv_preference_env_var_normalized(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, preference: str
+) -> None:
+    # uv reads UV_PYTHON_PREFERENCE itself and validates it case-sensitively, so it must reach uv normalized.
+    project = tox_project({"tox.ini": "[testenv]\npackage=skip\ncommands=python --version"})
+    monkeypatch.setenv("UV_PYTHON_PREFERENCE", preference)
+
+    project.run("r", "-e", "py").assert_success()
+
+
 def test_uv_venv_preference_override_via_env_var_and_set_env_depends_on_py(
     tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch
 ) -> None:

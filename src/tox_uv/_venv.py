@@ -177,7 +177,7 @@ class UvVenv(Python, ABC):
 
         def uv_python_preference_post_process(value: str | None) -> str:
             if value is not None:
-                return value.lower()
+                return value.strip().lower() or "system"
             return "system"
 
         self.conf.add_config(
@@ -204,6 +204,14 @@ class UvVenv(Python, ABC):
         """Pass uv settings and identify the active virtual environment."""
         env = super().environment_variables
         env.pop("UV_PYTHON", None)  # UV_PYTHON takes precedence over VIRTUAL_ENV
+        if (preference := env.get("UV_PYTHON_PREFERENCE")) is not None:
+            # uv validates this variable case-sensitively even when --python-preference is passed,
+            # while uv_python_preference accepts e.g. SYSTEM; hand uv the normalized spelling.
+            if normalized := preference.strip().lower():
+                env["UV_PYTHON_PREFERENCE"] = normalized
+            else:
+                # A blank value means unset, as it does for uv_python_preference.
+                del env["UV_PYTHON_PREFERENCE"]
         env["VIRTUAL_ENV"] = str(self.venv_dir)
         if "UV_CONSTRAINT" not in env and not self._displayed_uv_constraint_warning:
             for pip_var in ("PIP_CONSTRAINT", "PIP_CONSTRAINTS"):
