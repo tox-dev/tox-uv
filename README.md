@@ -351,11 +351,13 @@ build model.
 
 ### `uv_python_preference`
 
-This flag, set on a tox environment level, controls how `uv` select the Python interpreter.
+Set [python-preference](https://docs.astral.sh/uv/concepts/python-versions/#adjusting-python-version-preferences) for
+each tox environment. By default, tox-uv prefers system interpreters and downloads a managed interpreter only when
+needed.
 
-By default, `uv` will attempt to use Python versions found on the system and only download managed interpreters when
-necessary. However, It is possible to adjust `uv`'s Python version selection preference with the
-[python-preference](https://docs.astral.sh/uv/concepts/python-versions/#adjusting-python-version-preferences) option.
+`UV_PYTHON_PREFERENCE` sets the default unless you set `UV_MANAGED_PYTHON` or `UV_NO_MANAGED_PYTHON`. tox-uv ignores
+case and surrounding whitespace, so `" SYSTEM "` means `system`. A blank variable has the same effect as leaving it
+unset.
 
 ### `system_site_packages` (`sitepackages`)
 

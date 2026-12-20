@@ -176,9 +176,7 @@ class UvVenv(Python, ABC):
             )
 
         def uv_python_preference_post_process(value: str | None) -> str:
-            if value is not None:
-                return value.lower()
-            return "system"
+            return (value or "").strip().lower() or "system"
 
         self.conf.add_config(
             keys=["uv_python_preference"],
@@ -204,6 +202,7 @@ class UvVenv(Python, ABC):
         """Pass uv settings and identify the active virtual environment."""
         env = super().environment_variables
         env.pop("UV_PYTHON", None)  # UV_PYTHON takes precedence over VIRTUAL_ENV
+        self._normalize_python_preference(env)
         env["VIRTUAL_ENV"] = str(self.venv_dir)
         if "UV_CONSTRAINT" not in env and not self._displayed_uv_constraint_warning:
             for pip_var in ("PIP_CONSTRAINT", "PIP_CONSTRAINTS"):
@@ -214,6 +213,12 @@ class UvVenv(Python, ABC):
                     self._displayed_uv_constraint_warning = True
                     break
         return env
+
+    @staticmethod
+    def _normalize_python_preference(env: dict[str, str]) -> None:
+        # uv validates the variable even when we pass --python-preference.
+        if preference := env.pop("UV_PYTHON_PREFERENCE", "").strip().lower():
+            env["UV_PYTHON_PREFERENCE"] = preference
 
     @property
     def venv_dir(self) -> Path:
@@ -245,7 +250,10 @@ class UvVenv(Python, ABC):
         candidates = [info for base in base_python if (info := self._python_info_for_base(base)) is not None]
         if len(candidates) > 1:
             # With nothing installed locally the first entry wins, so uv can still download a managed interpreter.
-            available = (info for info in candidates if self._find_uv_python(self._version_spec(info)))
+            # set_env can refer to {env_site_packages_dir} and trigger discovery again.
+            env = os.environ.copy()
+            self._normalize_python_preference(env)
+            available = (info for info in candidates if self._find_uv_python(self._version_spec(info), env))
             return next(available, candidates[0])
         return candidates[0] if candidates else None
 
@@ -319,14 +327,11 @@ class UvVenv(Python, ABC):
             raise RuntimeError(msg)
         return result
 
-    def _find_uv_python(
-        self, version_spec: str, env: dict[str, str] | None = None, cwd: Path | None = None
-    ) -> Path | None:
+    def _find_uv_python(self, version_spec: str, env: dict[str, str], cwd: Path | None = None) -> Path | None:
         # uv venv skips virtualenv interpreters, so the probe must skip them too.
         cmd = [self.uv, "python", "find", "--system", version_spec]
         if self.conf["uv_python_preference"] != "none":
             cmd.extend(["--python-preference", self.conf["uv_python_preference"]])
-        # Before base_python is chosen, set_env can refer to {env_site_packages_dir} and trigger discovery again.
         try:
             result = subprocess.run(  # ruff:ignore[subprocess-without-shell-equals-true] no shell
                 cmd,

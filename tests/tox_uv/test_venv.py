@@ -144,6 +144,30 @@ def test_uv_venv_preference_override_via_env_var(
     assert got == "only-managed"
 
 
+@pytest.mark.parametrize(
+    ("preference", "expected"),
+    [
+        pytest.param("SYSTEM", "system", id="upper-case"),
+        pytest.param(" system", "system", id="leading-space"),
+        pytest.param("Managed ", "managed", id="mixed-case-trailing-space"),
+        pytest.param("  ", "unset", id="blank"),
+        pytest.param("", "unset", id="empty"),
+    ],
+)
+def test_uv_venv_preference_env_var_normalized(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch, preference: str, expected: str
+) -> None:
+    ini = (
+        "[testenv]\npackage=skip\n"
+        f"base_python =\n    py3990\n    {sys.version_info.major}.{sys.version_info.minor}\n"
+        """commands=python -c "import os; print(os.getenv('UV_PYTHON_PREFERENCE', 'unset'))" """
+    )
+    monkeypatch.setenv("UV_PYTHON_PREFERENCE", preference)
+    result = tox_project({"tox.ini": ini}).run("r", "-q", "-e", "py")
+    result.assert_success()
+    assert expected in result.out.splitlines()
+
+
 def test_uv_venv_preference_override_via_env_var_and_set_env_depends_on_py(
     tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch
 ) -> None:
