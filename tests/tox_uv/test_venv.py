@@ -1051,11 +1051,11 @@ def test_uv_venv_implementation_change_recreates(
     project.run("r", "-e", "a").assert_success()
 
     (project.path / "tox.toml").write_text(
-        f'[env.a]\npackage = "skip"\nbase_python = "{_CONFLICTING_IMPLEMENTATION}{version}"', encoding="utf-8"
+        f'[env.a]\npackage = "skip"\nbase_python = "pypy{version}"', encoding="utf-8"
     )
     changed = project.run("r", "-e", "a")
 
-    assert f"recreate env because python added implementation='{_CONFLICTING_IMPLEMENTATION}'" in changed.out
+    assert "recreate env because python added implementation='pypy'" in changed.out
 
 
 @pytest.mark.parametrize(
