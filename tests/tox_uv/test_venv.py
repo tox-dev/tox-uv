@@ -1042,6 +1042,46 @@ def test_uv_venv_version_specifier_change_recreates(tox_project: ToxProjectCreat
     assert "recreate env because python changed version_specifier" in changed.out
 
 
+def test_uv_venv_implementation_change_recreates(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("UV_PYTHON_DOWNLOADS", "never")
+    version = f"{sys.version_info.major}.{sys.version_info.minor}{_THREADED}{_DEBUG}"
+    project = tox_project({"tox.toml": f'[env.a]\npackage = "skip"\nbase_python = "{version}"'})
+    project.run("r", "-e", "a").assert_success()
+
+    (project.path / "tox.toml").write_text(
+        f'[env.a]\npackage = "skip"\nbase_python = "{_CONFLICTING_IMPLEMENTATION}{version}"', encoding="utf-8"
+    )
+    changed = project.run("r", "-e", "a")
+
+    assert f"recreate env because python added implementation='{_CONFLICTING_IMPLEMENTATION}'" in changed.out
+
+
+@pytest.mark.parametrize(
+    ("setting", "expected"),
+    [
+        pytest.param("base_python=3.13", {}, id="version"),
+        pytest.param("base_python=pypy3.11", {"implementation": "pypy"}, id="implementation"),
+        pytest.param("base_python=3.13-32", {"architecture": 32}, id="architecture"),
+        pytest.param("base_python=3.13-arm64", {"machine": "arm64"}, id="machine"),
+        pytest.param(f"base_python={sys.executable}", {"executable": sys.executable}, id="path"),
+        pytest.param("", {}, id="default"),
+    ],
+)
+def test_uv_venv_base_python_cache(
+    tox_project: ToxProjectCreator, setting: str, expected: dict[str, str | int]
+) -> None:
+    result = tox_project({"tox.ini": f"[testenv:a]\npackage=skip\n{setting}"}).run("c", "-e", "a", "-k", "base_python")
+    result.assert_success()
+
+    environment = result.state.envs["a"]
+    assert isinstance(environment, UvVenv)
+    cache = environment.python_cache()
+    tracked = {"implementation", "architecture", "machine", "executable"}
+    assert {key: value for key, value in cache.items() if key in tracked} == expected
+
+
 def test_env_version_spec_no_architecture(mocker: MockerFixture) -> None:
     uv_venv = _TestUvVenv(create_args=mocker.create_autospec(ToxEnvCreateArgs, instance=True))
     python_info = PythonInfo(

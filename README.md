@@ -335,6 +335,7 @@ Use `py313d` to request a debug CPython build or `py313td` to request a free-thr
 interpreter must be available to [uv](https://docs.astral.sh/uv/concepts/python-versions/#requesting-a-version).
 
 Set `base_python = ">=3.11,<3.12"` in `tox.toml` to request Python 3.11. Changing the range recreates the environment.
+So does changing the implementation, the architecture or the interpreter path in `base_python`.
 
 With several `base_python` entries, tox-uv uses the first one `uv` finds installed under the
 [`uv_python_preference`](#uv_python_preference) setting. When none is installed, it picks the first entry, skipping
