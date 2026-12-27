@@ -506,6 +506,73 @@ def test_uv_sync_false_uv_frozen_keeps_locked(
     assert "--frozen" not in uv_sync_cmd
 
 
+@pytest.mark.parametrize(
+    "frozen",
+    [
+        pytest.param(("1", "--no-frozen"), id="environment"),
+        pytest.param(("0", "--frozen, --no-frozen"), id="flags"),
+    ],
+)
+@pytest.mark.parametrize(
+    ("locked_config", "exit_code"),
+    [
+        pytest.param("", 1, id="default-locked"),
+        pytest.param("\nuv_sync_locked = false", 0, id="unlocked"),
+    ],
+)
+def test_uv_sync_cancelled_frozen_preserves_locked(
+    tox_project: ToxProjectCreator,
+    monkeypatch: pytest.MonkeyPatch,
+    frozen: tuple[str, str],
+    locked_config: str,
+    exit_code: int,
+) -> None:
+    frozen_env, flags = frozen
+    monkeypatch.setenv("UV_OFFLINE", "1")
+    monkeypatch.delenv("UV_LOCKED", raising=False)
+    monkeypatch.delenv("UV_FROZEN", raising=False)
+    project = tox_project({
+        "tox.ini": "[testenv]\nrunner = uv-venv-lock-runner\npackage = skip\nuv_sync_locked = false",
+        "pyproject.toml": '[project]\nname = "demo"\nversion = "0.0.1"\ndependencies = []',
+    })
+    project.run("run", "--notest").assert_success()
+    lockfile = project.path / "uv.lock"
+    original_lock = lockfile.read_bytes()
+
+    pyproject = project.path / "pyproject.toml"
+    pyproject.write_text(pyproject.read_text(encoding="utf-8").replace("0.0.1", "0.0.2"), encoding="utf-8")
+    config = f"[testenv]\nrunner = uv-venv-lock-runner\npackage = skip\nuv_sync_flags = {flags}{locked_config}"
+    (project.path / "tox.ini").write_text(config, encoding="utf-8")
+    monkeypatch.setenv("UV_FROZEN", frozen_env)
+
+    result = project.run("run", "--notest")
+    assert result.code == exit_code
+    assert ("needs to be updated" in result.err) == bool(exit_code)
+    assert (lockfile.read_bytes() == original_lock) == bool(exit_code)
+
+
+def test_uv_sync_explicit_locked_overrides_frozen_env(
+    tox_project: ToxProjectCreator, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("UV_OFFLINE", "1")
+    monkeypatch.delenv("UV_LOCKED", raising=False)
+    monkeypatch.delenv("UV_FROZEN", raising=False)
+    project = tox_project({
+        "tox.ini": "[testenv]\nrunner = uv-venv-lock-runner\npackage = skip\nuv_sync_locked = false",
+        "pyproject.toml": '[project]\nname = "demo"\nversion = "0.0.1"\ndependencies = []',
+    })
+    project.run("run", "--notest").assert_success()
+    lockfile = project.path / "uv.lock"
+    original_lock = lockfile.read_bytes()
+    (project.path / "tox.ini").write_text(
+        "[testenv]\nrunner = uv-venv-lock-runner\npackage = skip\nuv_sync_flags = --locked", encoding="utf-8"
+    )
+    monkeypatch.setenv("UV_FROZEN", "1")
+
+    project.run("run", "--notest").assert_success()
+    assert lockfile.read_bytes() == original_lock
+
+
 @pytest.mark.usefixtures("clear_python_preference_env_var")
 def test_uv_sync_dependency_groups(tox_project: ToxProjectCreator) -> None:
     project = tox_project({

@@ -159,12 +159,20 @@ class UvVenvLockRunner(UvVenv, RunToxEnv):
         return cmd
 
     def _add_lock_flags(self, cmd: list[str]) -> None:
-        uv_frozen = self._uv_enabled("UV_FROZEN")
-        frozen_in_flags = "--frozen" in self.conf["uv_sync_flags"]
-        if self.conf["uv_sync_locked"] and not uv_frozen and not frozen_in_flags:
-            cmd.append("--locked")
-        if uv_frozen and not frozen_in_flags:
+        locked_flag: bool | None = None
+        frozen_flag: bool | None = None
+        for flag in self.conf["uv_sync_flags"]:
+            if flag in {"--locked", "--no-locked"}:
+                locked_flag = flag == "--locked"
+            elif flag in {"--frozen", "--no-frozen"}:
+                frozen_flag = flag == "--frozen"
+        # Explicit flags override the environment, and their last value wins.
+        if locked_flag is True:
+            return
+        if (frozen := self._uv_enabled("UV_FROZEN") if frozen_flag is None else frozen_flag) and frozen_flag is None:
             cmd.append("--frozen")
+        elif not frozen and locked_flag is None and self.conf["uv_sync_locked"]:
+            cmd.append("--locked")
 
     def _uv_enabled(self, name: str) -> bool:
         return self.environment_variables.get(name, "").lower() not in {"", "0", "f", "false", "n", "no", "off"}
