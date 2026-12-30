@@ -625,6 +625,36 @@ def test_uv_env_var_change_reinstall(
             id="non_resolution_env_var",
         ),
         pytest.param("", "set_env = UV_OFFLINE = 1", [], id="fetch_only_env_var"),
+        pytest.param("", "set_env = UV_NO_VERIFY_HASHES = 1", [], id="hash_check_env_var"),
+        pytest.param(
+            "",
+            "set_env = UV_BUILD_CONSTRAINT = build-constraints.txt",
+            ["UV_BUILD_CONSTRAINT"],
+            id="build_constraint_env_var",
+        ),
+        pytest.param("", "set_env = UV_CONFIG_FILE = uv.toml", ["UV_CONFIG_FILE"], id="config_file_env_var"),
+        pytest.param("", "set_env = UV_NO_BINARY = 1", ["UV_NO_BINARY"], id="no_binary_env_var"),
+        pytest.param(
+            "",
+            "set_env = UV_NO_BINARY_PACKAGE = tomli",
+            ["UV_NO_BINARY_PACKAGE"],
+            id="no_binary_package_env_var",
+        ),
+        pytest.param("", "set_env = UV_NO_BUILD = 1", ["UV_NO_BUILD"], id="no_build_env_var"),
+        pytest.param(
+            "",
+            "set_env = UV_NO_BUILD_PACKAGE = tomli",
+            ["UV_NO_BUILD_PACKAGE"],
+            id="no_build_package_env_var",
+        ),
+        pytest.param("", "set_env = UV_NO_CONFIG = 1", ["UV_NO_CONFIG"], id="no_config_env_var"),
+        pytest.param("", "set_env = UV_NO_EDITABLE = 1", ["UV_NO_EDITABLE"], id="no_editable_env_var"),
+        pytest.param(
+            "",
+            "set_env = UV_NO_SOURCES_PACKAGE = tomli",
+            ["UV_NO_SOURCES_PACKAGE"],
+            id="no_sources_package_env_var",
+        ),
         pytest.param(
             "set_env = UV_INDEX_URL = https://user:old@pypi.example/simple",
             "set_env = UV_INDEX_URL = https://user:new@pypi.example/simple",
@@ -637,7 +667,7 @@ def test_uv_resolution_settings_change(
     tox_project: ToxProjectCreator, initial: str, changed: str, recreate: list[str]
 ) -> None:
     ini = "[testenv]\npackage = skip\ndeps = tomli\n"
-    project = tox_project({"tox.ini": f"{ini}{initial}\n"})
+    project = tox_project({"tox.ini": f"{ini}{initial}\n", "uv.toml": ""})
     project.patch_execute(lambda request: 0 if "install" in request.run_id else None)
     project.run("r").assert_success()
 

@@ -402,12 +402,15 @@ resolves with the new settings; `uv pip install` keeps installed versions that s
 passes index URLs to uv unchanged but strips credentials before caching them in `.tox-info.json`. Rotating a token alone
 does not reinstall dependencies or recreate the environment. The tracked variables are:
 
-`UV_CONSTRAINT`, `UV_DEFAULT_INDEX`, `UV_EXCLUDE`, `UV_EXCLUDE_NEWER`, `UV_EXTRA_INDEX_URL`, `UV_FIND_LINKS`,
-`UV_FORK_STRATEGY`, `UV_INDEX`, `UV_INDEX_STRATEGY`, `UV_INDEX_URL`, `UV_KEYRING_PROVIDER`, `UV_NO_INDEX`,
-`UV_NO_SOURCES`, `UV_OFFLINE`, `UV_OVERRIDE`, `UV_PRERELEASE`, `UV_REQUIRE_HASHES`, `UV_RESOLUTION`, `UV_TORCH_BACKEND`.
+`UV_BUILD_CONSTRAINT`, `UV_CONFIG_FILE`, `UV_CONSTRAINT`, `UV_DEFAULT_INDEX`, `UV_EXCLUDE`, `UV_EXCLUDE_NEWER`,
+`UV_EXTRA_INDEX_URL`, `UV_FIND_LINKS`, `UV_FORK_STRATEGY`, `UV_INDEX`, `UV_INDEX_STRATEGY`, `UV_INDEX_URL`,
+`UV_KEYRING_PROVIDER`, `UV_NO_BINARY`, `UV_NO_BINARY_PACKAGE`, `UV_NO_BUILD`, `UV_NO_BUILD_PACKAGE`, `UV_NO_CONFIG`,
+`UV_NO_EDITABLE`, `UV_NO_INDEX`, `UV_NO_SOURCES`, `UV_NO_SOURCES_PACKAGE`, `UV_NO_VERIFY_HASHES`, `UV_OFFLINE`,
+`UV_OVERRIDE`, `UV_PRERELEASE`, `UV_REQUIRE_HASHES`, `UV_RESOLUTION`, `UV_TORCH_BACKEND`.
 
-`UV_KEYRING_PROVIDER`, `UV_OFFLINE` and `UV_REQUIRE_HASHES` only change how packages are fetched or checked, so changing
-them does not recreate the environment, and going offline keeps a working one. Installing a package with `--installpkg`
+`UV_KEYRING_PROVIDER`, `UV_NO_VERIFY_HASHES`, `UV_OFFLINE` and `UV_REQUIRE_HASHES` only change how packages are fetched
+or checked, so changing them does not recreate the environment, and going offline keeps a working one. Installing a
+package with `--installpkg`
 under `uv-venv-lock-runner` does not recreate either, as `uv sync` installs from the lock file.
 
 Variables that do not affect resolution (e.g. `UV_CONCURRENT_DOWNLOADS`, `UV_NO_PROGRESS`, `UV_CACHE_DIR`) are not

@@ -36,6 +36,8 @@ _URL_CREDENTIALS: Final[re.Pattern[str]] = re.compile(r"(?<=://)[^/?#\s]*@")
 
 _UV_RESOLUTION_ENV_VARS: Final[frozenset[str]] = (  # simplint: ignore[single-user-constant]  # reused across installs
     frozenset({
+        "UV_BUILD_CONSTRAINT",
+        "UV_CONFIG_FILE",
         "UV_CONSTRAINT",
         "UV_DEFAULT_INDEX",
         "UV_EXCLUDE",
@@ -47,8 +49,16 @@ _UV_RESOLUTION_ENV_VARS: Final[frozenset[str]] = (  # simplint: ignore[single-us
         "UV_INDEX_STRATEGY",
         "UV_INDEX_URL",
         "UV_KEYRING_PROVIDER",
+        "UV_NO_BINARY",
+        "UV_NO_BINARY_PACKAGE",
+        "UV_NO_BUILD",
+        "UV_NO_BUILD_PACKAGE",
+        "UV_NO_CONFIG",
+        "UV_NO_EDITABLE",
         "UV_NO_INDEX",
         "UV_NO_SOURCES",
+        "UV_NO_SOURCES_PACKAGE",
+        "UV_NO_VERIFY_HASHES",
         "UV_OFFLINE",
         "UV_OVERRIDE",
         "UV_PRERELEASE",
@@ -141,7 +151,7 @@ class UvInstaller(Pip):
             **{
                 name: value
                 for name, value in self._install_env_vars().items()
-                if name not in {"UV_KEYRING_PROVIDER", "UV_OFFLINE", "UV_REQUIRE_HASHES"}
+                if name not in {"UV_KEYRING_PROVIDER", "UV_NO_VERIFY_HASHES", "UV_OFFLINE", "UV_REQUIRE_HASHES"}
             },
             "pip_pre": self._env.conf["pip_pre"],
             "uv_resolution": self._env.conf["uv_resolution"],
