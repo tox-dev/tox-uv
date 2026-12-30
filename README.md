@@ -410,8 +410,8 @@ does not reinstall dependencies or recreate the environment. The tracked variabl
 
 `UV_KEYRING_PROVIDER`, `UV_NO_VERIFY_HASHES`, `UV_OFFLINE` and `UV_REQUIRE_HASHES` only change how packages are fetched
 or checked, so changing them does not recreate the environment, and going offline keeps a working one. Installing a
-package with `--installpkg`
-under `uv-venv-lock-runner` does not recreate either, as `uv sync` installs from the lock file.
+package with `--installpkg` under `uv-venv-lock-runner` does not recreate either, as `uv sync` installs from the lock
+file.
 
 Variables that do not affect resolution (e.g. `UV_CONCURRENT_DOWNLOADS`, `UV_NO_PROGRESS`, `UV_CACHE_DIR`) are not
 tracked and changing them will not recreate the environment.
