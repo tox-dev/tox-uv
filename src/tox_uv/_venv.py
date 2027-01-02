@@ -57,7 +57,7 @@ class UvVenv(Python, ABC):
     }
 
     _LIBC_MAP: typing.ClassVar[typing.Mapping[str, typing.Mapping[str, str]]] = {
-        "linux": {"glibc": "gnu", "musl": "musl", "": "gnu"}
+        "linux": {"glibc": "gnu", "musl": "musl", "any": "any", "": "gnu"}
     }
 
     _NOMACHINE_FALLBACK: typing.ClassVar[typing.Mapping[str, typing.Mapping[int, str]]] = {
@@ -237,6 +237,12 @@ class UvVenv(Python, ABC):
         # A version range has no version of its own, so changing it must still recreate the environment.
         if version_specifier := self.base_python.extra.get("version_specifier"):
             result["version_specifier"] = version_specifier
+        # Distinguish explicit zero minor/micro requests (e.g. python3.0, python3.0.0, python3.11.0)
+        # from omitted components that share the same zero-padded version_info.
+        if self.base_python.extra.get("requested_minor") == 0:
+            result["requested_minor"] = 0
+        if self.base_python.extra.get("requested_micro") == 0:
+            result["requested_micro"] = 0
         env_dir = cast("Path", self.core["tox_root"]) / cast("Path", self.conf["env_dir"])
         result["venv"] = str(self.venv_dir.relative_to(env_dir))
         return result
@@ -294,6 +300,8 @@ class UvVenv(Python, ABC):
             platform=sys.platform,
             extra={
                 "architecture": spec.architecture,
+                "libc": "any",
+                "requested_minor": spec.minor,
                 "requested_micro": spec.micro,
                 "version_specifier": None if spec.version_specifier is None else str(spec.version_specifier),
             },
@@ -343,20 +351,11 @@ class UvVenv(Python, ABC):
     def _version_spec(self, base_python: PythonInfo) -> str:
         if executable := base_python.extra.get("executable"):
             return executable
-        base = base_python.version_info
         architecture = base_python.extra.get("architecture")
-
         uv_imp = base_python.impl_lower
         variant = f"{'+freethreaded' if base_python.free_threaded else ''}{'+debug' if base_python.debug else ''}"
-        version_specifier = base_python.extra.get("version_specifier")
-        version = version_specifier or f"{base.major}.{base.minor}"
-        if (micro := base_python.extra.get("requested_micro")) is not None:
-            version = f"{version}.{micro}"
-        if not base.major and not version_specifier:  # pragma: win32 no cover
-            version_spec = f"{uv_imp}"
-        elif not base.minor and not version_specifier:
-            version_spec = f"{uv_imp}{base.major}{variant}"
-        elif architecture or base_python.machine:
+        version = self._requested_version(base_python)
+        if architecture or base_python.machine:
             raw_os = base_python.platform.lower()
             uv_os = self._OS_MAP.get(raw_os, raw_os)
             machine_map = {
@@ -377,12 +376,29 @@ class UvVenv(Python, ABC):
             )
             uv_machine = machine_map.get((base_python.machine or "").lower(), machine_fallback)
             uv_libc = self._LIBC_MAP.get(uv_os, {}).get(base_python.extra.get("libc", "").lower(), "none")
-            version_spec = f"{uv_imp}-{version}{variant}"
             if all([uv_machine, uv_os, uv_libc]):
-                version_spec = f"{version_spec}-{uv_os}-{uv_machine}-{uv_libc}"
+                ver = f"{version}{variant}" if version else "any"
+                return f"{uv_imp}-{ver}-{uv_os}-{uv_machine}-{uv_libc}"
+            return f"{uv_imp}-{version}{variant}" if version else f"{uv_imp}"
+        return f"{uv_imp}{version}{variant}" if version else f"{uv_imp}"
+
+    @staticmethod
+    def _requested_version(base_python: PythonInfo) -> str:
+        base = base_python.version_info
+        if version_specifier := base_python.extra.get("version_specifier"):
+            version = version_specifier
+        elif not base.major:
+            version = ""
         else:
-            version_spec = f"{uv_imp}{version}{variant}"
-        return version_spec
+            minor_omitted = (
+                base_python.extra["requested_minor"] is None
+                if "requested_minor" in base_python.extra
+                else not base.minor
+            )
+            version = f"{base.major}" if minor_omitted else f"{base.major}.{base.minor}"
+        if version and (micro := base_python.extra.get("requested_micro")) is not None:
+            version = f"{version}.{micro}"
+        return version
 
     @classmethod
     def python_spec_for_path(cls, path: Path) -> PythonSpec:

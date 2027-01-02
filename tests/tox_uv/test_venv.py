@@ -27,6 +27,7 @@ from tox_uv._venv import PythonPreference, UvVenv  # ruff:ignore[import-private-
 if TYPE_CHECKING:
     from pytest_mock import MockerFixture
     from tox.pytest import ToxProjectCreator
+    from tox.util.json_types import JsonValue
 
 _THREADED: Final[str] = "t" if sysconfig.get_config_var("Py_GIL_DISABLED") else ""
 _DEBUG: Final[str] = "d" if sysconfig.get_config_var("Py_DEBUG") else ""
@@ -1174,6 +1175,107 @@ def test_env_version_spec_machine_none_with_architecture(mocker: MockerFixture) 
     mocker.patch("sys.version_info", (0, 0, 0))  # prevent picking sys.executable
     # When machine is None, uv_arch becomes empty and no os/arch/libc suffix is appended
     assert uv_venv.env_version_spec() == "cpython-3.11"
+
+
+@pytest.mark.parametrize(
+    ("base_python", "platform", "expected"),
+    [
+        pytest.param("python3-32", "win32", "cpython-3-windows-x86-none", id="major-only-win32-32"),
+        pytest.param("python3-64", "win32", "cpython-3-windows-x86_64-none", id="major-only-win32-64"),
+        pytest.param("python3-arm64", "win32", "cpython-3-windows-aarch64-none", id="major-only-win32-arm64"),
+        pytest.param("python3t-64", "win32", "cpython-3+freethreaded-windows-x86_64-none", id="major-only-ft-64"),
+        pytest.param("python3d-64", "win32", "cpython-3+debug-windows-x86_64-none", id="major-only-debug-64"),
+        pytest.param("pypy3-64", "win32", "pypy-3-windows-x86_64-none", id="pypy-major-only-64"),
+        pytest.param("python-64", "win32", "cpython-any-windows-x86_64-none", id="no-version-win32-64"),
+        pytest.param("pypy-64", "win32", "pypy-any-windows-x86_64-none", id="pypy-no-version-win32-64"),
+        pytest.param("python3-arm64", "linux", "cpython-3-linux-aarch64-any", id="major-only-linux-arm64"),
+        pytest.param("python-arm64", "linux", "cpython-any-linux-aarch64-any", id="no-version-linux-arm64"),
+        pytest.param("python3-64", "linux", "cpython-3", id="major-only-linux-no-machine"),
+        pytest.param("python-64", "linux", "cpython", id="no-version-linux-no-machine"),
+        pytest.param("python", "linux", "cpython", id="no-version-no-arch"),
+        pytest.param("python3", "linux", "cpython3", id="major-only-no-arch"),
+        pytest.param("python3.0", "linux", "cpython3.0", id="minor-zero-no-arch"),
+        pytest.param("python3.0.4", "linux", "cpython3.0.4", id="minor-zero-micro-no-arch"),
+        pytest.param("python3.0.0", "linux", "cpython3.0.0", id="minor-zero-micro-zero-no-arch"),
+        pytest.param("python3.0-64", "win32", "cpython-3.0-windows-x86_64-none", id="minor-zero-win32-64"),
+        pytest.param("python3.0.4-64", "win32", "cpython-3.0.4-windows-x86_64-none", id="minor-zero-micro-win32-64"),
+        pytest.param(
+            "python3.0.0-arm64", "linux", "cpython-3.0.0-linux-aarch64-any", id="minor-zero-micro-zero-linux-arm64"
+        ),
+    ],
+)
+def test_env_version_spec_preserves_architecture_without_minor(
+    base_python: str, platform: str, expected: str, mocker: MockerFixture
+) -> None:
+    uv_venv = _TestUvVenv(create_args=mocker.create_autospec(ToxEnvCreateArgs, instance=True))
+    mocker.patch("sys.platform", platform)
+    python_info = uv_venv.get_python_info(base_python)
+    assert python_info is not None
+    uv_venv.set_base_python(python_info)
+    assert uv_venv.env_version_spec() == expected
+
+
+@pytest.mark.parametrize(
+    ("major", "requested_minor", "libc", "expected"),
+    [
+        pytest.param(3, None, "glibc", "cpython-3-linux-aarch64-gnu", id="major-only-glibc"),
+        pytest.param(3, None, "musl", "cpython-3-linux-aarch64-musl", id="major-only-musl"),
+        pytest.param(0, None, "glibc", "cpython-any-linux-aarch64-gnu", id="no-version-glibc"),
+        pytest.param(0, None, "musl", "cpython-any-linux-aarch64-musl", id="no-version-musl"),
+    ],
+)
+def test_env_version_spec_linux_explicit_libc_without_minor(
+    major: int, requested_minor: int | None, libc: str, expected: str, mocker: MockerFixture
+) -> None:
+    uv_venv = _TestUvVenv(create_args=mocker.create_autospec(ToxEnvCreateArgs, instance=True))
+    python_info = PythonInfo(
+        implementation="cpython",
+        version_info=VersionInfo(major=major, minor=0, micro=0, releaselevel="", serial=0),
+        version="",
+        is_64=True,
+        platform="linux",
+        extra={"architecture": None, "requested_minor": requested_minor, "libc": libc},
+        machine="arm64",
+    )
+    uv_venv.set_base_python(python_info)
+    mocker.patch("sys.version_info", (0, 0, 0))
+    assert uv_venv.env_version_spec() == expected
+
+
+def test_uv_venv_python_cache_distinguishes_explicit_zero_precision(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({"tox.toml": '[env.a]\npackage = "skip"\nbase_python = "python3"\n'})
+
+    def cache_for(base_python: str) -> dict[str, JsonValue]:
+        (project.path / "tox.toml").write_text(
+            f'[env.a]\npackage = "skip"\nbase_python = "{base_python}"\n', encoding="utf-8"
+        )
+        result = project.run("c", "-e", "a", "-k", "base_python")
+        result.assert_success()
+        env = result.state.envs["a"]
+        assert isinstance(env, UvVenv)
+        return env.python_cache()
+
+    py3 = cache_for("python3")
+    py30 = cache_for("python3.0")
+    py300 = cache_for("python3.0.0")
+    py311 = cache_for("python3.11")
+    py3110 = cache_for("python3.11.0")
+
+    assert py3 != py30
+    assert py30 != py300
+    assert py3 != py300
+    assert py311 != py3110
+    assert py3 == cache_for("python3")
+    assert py30 == cache_for("python3.0")
+    assert "requested_minor" not in py3
+    assert "requested_micro" not in py3
+    assert "requested_minor" not in py311
+    assert "requested_micro" not in py311
+    assert py30["requested_minor"] == 0
+    assert "requested_micro" not in py30
+    assert (py300["requested_minor"], py300["requested_micro"]) == (0, 0)
+    assert "requested_minor" not in py3110
+    assert py3110["requested_micro"] == 0
 
 
 @pytest.mark.parametrize(
