@@ -985,6 +985,48 @@ def test_get_python_abs_path_with_impl(env_name: str, expected_impl: str, mocker
     assert python_info.implementation.lower() == expected_impl.lower()
 
 
+@pytest.mark.parametrize("base_python", [pytest.param("python3", id="major"), pytest.param("python", id="name")])
+def test_py_dot_ver_without_minor_version(tox_project: ToxProjectCreator, base_python: str) -> None:
+    command = "import sys; print('real={}.{}'.format(*sys.version_info))"
+    project = tox_project({
+        "tox.toml": f"""\
+[env.a]
+package = "skip"
+base_python = "{base_python}"
+commands = [["python", "-c", "{command}"], ["python", "-c", "print('substituted={{py_dot_ver}}')"]]
+"""
+    })
+
+    result = project.run("r", "-e", "a")
+
+    result.assert_success()
+    versions = dict(line.split("=") for line in result.out.splitlines() if line.startswith(("real=", "substituted=")))
+    assert versions["substituted"] == versions["real"]
+
+
+def test_py_dot_ver_without_minor_version_before_creation(tox_project: ToxProjectCreator) -> None:
+    project = tox_project({"tox.ini": "[testenv:a]\nbase_python=python3\nenv_dir={toxworkdir}/a-{py_dot_ver}"})
+    result = project.run("c", "-e", "a", "-k", "env_dir")
+    result.assert_success()
+    _, _, minor = result.out.rpartition("a-3.")
+    assert int(minor) > 0
+
+
+@pytest.mark.parametrize(
+    ("setting", "command", "expected"),
+    [
+        pytest.param("env_dir={toxworkdir}/a-{py_dot_ver}", ("r", "-e", "a"), "a: SKIP", id="env-dir"),
+        pytest.param("description=on {py_dot_ver}", ("l",), "-> on 9.0", id="description"),
+    ],
+)
+def test_py_dot_ver_without_minor_version_missing_interpreter(
+    tox_project: ToxProjectCreator, setting: str, command: tuple[str, ...], expected: str
+) -> None:
+    ini = f"[tox]\nskip_missing_interpreters=true\n[testenv:a]\npackage=skip\nbase_python=python9\n{setting}"
+    result = tox_project({"tox.ini": ini}).run(*command)
+    assert expected in result.out
+
+
 @pytest.mark.parametrize(
     ("base_python", "expected"),
     [
