@@ -237,9 +237,23 @@ class UvVenv(Python, ABC):
         # A version range has no version of its own, so changing it must still recreate the environment.
         if version_specifier := self.base_python.extra.get("version_specifier"):
             result["version_specifier"] = version_specifier
+        result.update(self._interpreter_request())
         env_dir = cast("Path", self.core["tox_root"]) / cast("Path", self.conf["env_dir"])
         result["venv"] = str(self.venv_dir.relative_to(env_dir))
         return result
+
+    def _interpreter_request(self) -> dict[str, JsonValue]:
+        # uv applies these only when creating the environment. Unset ones stay out to keep existing environments valid.
+        base_python = self.base_python
+        if executable := base_python.extra.get("executable"):
+            # The default is the interpreter running tox, and its path can differ between runs, as with uvx.
+            return {"executable": executable} if self._base_python_explicitly_set else {}
+        request = {
+            "implementation": None if base_python.impl_lower == "cpython" else base_python.impl_lower,
+            "architecture": base_python.extra.get("architecture"),
+            "machine": base_python.machine,
+        }
+        return {key: value for key, value in request.items() if value is not None}
 
     def _get_python(self, base_python: list[str]) -> PythonInfo | None:
         candidates = [info for base in base_python if (info := self._python_info_for_base(base)) is not None]
