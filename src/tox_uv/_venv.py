@@ -504,7 +504,11 @@ class UvVenv(Python, ABC):
         """
         if self.base_python.version_info.minor:
             return super().py_dot_ver()
-        version = self._py_info.version_info
+        try:
+            version = self._py_info.version_info
+        except Skip:
+            # tox reads env_dir and description before it can skip the environment.
+            return super().py_dot_ver()
         return f"{version.major}.{version.minor}"
 
     def prepend_env_var_path(self) -> list[Path]:

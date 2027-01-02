@@ -1013,6 +1013,21 @@ def test_py_dot_ver_without_minor_version_before_creation(tox_project: ToxProjec
 
 
 @pytest.mark.parametrize(
+    ("setting", "command", "expected"),
+    [
+        pytest.param("env_dir={toxworkdir}/a-{py_dot_ver}", ("r", "-e", "a"), "a: SKIP", id="env-dir"),
+        pytest.param("description=on {py_dot_ver}", ("l",), "-> on 9.0", id="description"),
+    ],
+)
+def test_py_dot_ver_without_minor_version_missing_interpreter(
+    tox_project: ToxProjectCreator, setting: str, command: tuple[str, ...], expected: str
+) -> None:
+    ini = f"[tox]\nskip_missing_interpreters=true\n[testenv:a]\npackage=skip\nbase_python=python9\n{setting}"
+    result = tox_project({"tox.ini": ini}).run(*command)
+    assert expected in result.out
+
+
+@pytest.mark.parametrize(
     ("base_python", "expected"),
     [
         pytest.param("python3.13", "cpython3.13", id="no-micro"),
